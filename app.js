@@ -11,7 +11,7 @@ var D = {
   sekme: SEKMELER[localStorage.getItem('cep_sekme')] ? localStorage.getItem('cep_sekme') : 'kdv',
   ozet: oku('cep_ozet'), ed: oku('cep_ed'), kon: oku('cep_kon'), bel: oku('cep_bel'),
   yil: String(new Date().getFullYear()), yukleniyor: 0,
-  kSuz: 'sorunlu', kAra: '', kDonemler: oku('cep_kdonemler') || [], kDonemBos: false, eSuz: 'hepsi', eAra: '',
+  kSuz: 'sorunlu', kAra: '', kDonemler: oku('cep_kdonemler'), kYillar: oku('cep_kyillar'), eSuz: 'hepsi', eAra: '',
   detay: {}
 };
 
@@ -200,58 +200,63 @@ function araKutu(alan, yer) { return '<input id="ara" data-ara="' + alan + '" pl
 // ---- KONTROL
 function ekranKontrol() {
   if (!D.kon) return veriYok();
-  var tum = kontrolKayitlari().filter(function (k) { return k.tur === 'kdv'; }), q = trK(D.kAra);
-  // Donem secimi: tik gibi coklu secim; secilen donemler alt alta. Varsayilan son donem; secim telefonda hatirlanir
-  var dSay = {}; tum.forEach(function (k) { dSay[k.donem] = (dSay[k.donem] || 0) + 1; });
-  var donemler = Object.keys(dSay).sort().reverse();
-  var sec = (D.kDonemler || []).filter(function (d) { return dSay[d]; });
-  if (!sec.length && !D.kDonemBos) sec = donemler.slice(0, 1);
-  D.kDonemler = sec;
-  var hepsi = tum.filter(function (k) { return sec.indexOf(k.donem) >= 0; });
-  var say = { sorunlu: 0, bekleyen: 0, kdv: 0, gecici: 0 };
-  hepsi.forEach(function (k) {
+  var tum = kontrolKayitlari().filter(function (k) { return k.tur === 'kdv' && k.donem >= ILK_DONEM; }), q = trK(D.kAra);
+  // Yil > Ay agaci (Kasim 2026'dan itibaren). Ay basligina dokununca firmalar acilir / kapanir; birden fazla ay acik kalabilir
+  var bugun = new Date(), simdiki = bugun.getFullYear() + '-' + ('0' + (bugun.getMonth() + 1)).slice(-2);
+  var aylar = {};
+  for (var y = 2026, a = 11; ;) {          // Kasim 2026'dan bu aya kadar her ay listelenir (kontrol olmasa da)
+    var dd = y + '-' + ('0' + a).slice(-2); if (dd > simdiki) break;
+    aylar[dd] = 1;
+    if (++a > 12) { a = 1; y++; }
+  }
+  tum.forEach(function (k) { aylar[k.donem] = 1; });
+  var donemler = Object.keys(aylar).sort();
+  var acik = D.kDonemler, acikYil = D.kYillar;
+  if (!acik) { acik = []; for (var i = donemler.length - 1; i >= 0; i--) if (tum.some(function (k) { return k.donem === donemler[i]; })) { acik = [donemler[i]]; break; } }
+  if (!acikYil) acikYil = acik.length ? [acik[0].slice(0, 4)] : [simdiki.slice(0, 4)];
+  D.kDonemler = acik; D.kYillar = acikYil;
+  var gorunen = tum.filter(function (k) { return acik.indexOf(k.donem) >= 0 && acikYil.indexOf(k.donem.slice(0, 4)) >= 0; });
+  var say = { sorunlu: 0, bekleyen: 0 };
+  gorunen.forEach(function (k) {
     if (k.renk !== 'yesil') say.sorunlu++;
-    if (k.tur === 'kdv' && (!k.kontrol || k.kontrol === 'Bekliyor')) say.bekleyen++;
-    say[k.tur]++;
+    if (!k.kontrol || k.kontrol === 'Bekliyor') say.bekleyen++;
   });
-  var liste = hepsi.filter(function (k) {
-    if (q && trK(k.firma + ' ' + k.donem + ' ' + k.kisi).indexOf(q) < 0) return false;
+  var suz = function (k) {
+    if (q && trK(k.firma + ' ' + k.kisi).indexOf(q) < 0) return false;
     if (D.kSuz === 'sorunlu') return k.renk !== 'yesil';
-    if (D.kSuz === 'bekleyen') return k.tur === 'kdv' && (!k.kontrol || k.kontrol === 'Bekliyor');
-    if (D.kSuz === 'kdv' || D.kSuz === 'gecici') return k.tur === D.kSuz;
+    if (D.kSuz === 'bekleyen') return !k.kontrol || k.kontrol === 'Bekliyor';
     return true;
-  });
-  var hepsiSecili = sec.length === donemler.length && donemler.length > 0;
-  var h = '<div class="arac"><div class="cipler">' +
-    '<button class="cip tik' + (hepsiSecili ? ' secili' : '') + '" data-dtik="*"><span class="kutu">' + (hepsiSecili ? '✓' : '') + '</span>Tümü</button>' +
-    donemler.map(function (d) {
-      var s = sec.indexOf(d) >= 0;
-      return '<button class="cip tik' + (s ? ' secili' : '') + '" data-dtik="' + esc(d) + '"><span class="kutu">' + (s ? '✓' : '') + '</span>' +
-        esc(donemAd(d)) + ' <b>' + dSay[d] + '</b></button>';
-    }).join('') + '</div>' +
-    araKutu('kAra', 'Firma ara') +
-    cipler('kSuz', [['sorunlu', 'Sorunlu', say.sorunlu], ['bekleyen', 'Onay bekleyen', say.bekleyen], ['hepsi', 'Tümü', hepsi.length]]) + '</div>';
-  if (!sec.length) return h + '<div class="bos">Yukarıdan dönem işaretleyin.</div>';
-  var oncelik = { kirmizi: 0, amber: 1, yesil: 2 };       // her donemde once sorunlu, sonra uyari, sonra temiz
-  sec.slice().sort().reverse().forEach(function (d) {
-    var dh = hepsi.filter(function (k) { return k.donem === d; }), rs = { kirmizi: 0, amber: 0, yesil: 0 };
-    dh.forEach(function (k) { rs[k.renk]++; });
-    var dl = liste.filter(function (k) { return k.donem === d; })
-      .sort(function (a, b) { return (oncelik[a.renk] - oncelik[b.renk]) || a.firma.localeCompare(b.firma, 'tr'); });
-    h += '<div class="donem-baslik"><b>' + esc(donemAd(d)) + '</b><span>' +
-      '<i class="kirmizi-y">✖ ' + rs.kirmizi + '</i>  <i class="amber-y">! ' + rs.amber + '</i>  <i class="yesil-y">✔ ' + rs.yesil + '</i></span></div>' +
-      (dl.length ? dl.map(kdvKart).join('') : '<div class="bos" style="padding:10px">' + (D.kSuz === 'sorunlu' ? '✔ Bu dönemde sorunlu kontrol yok.' : 'Kayıt yok.') + '</div>');
+  };
+  var h = '<div class="arac">' + araKutu('kAra', 'Firma ara') +
+    cipler('kSuz', [['sorunlu', 'Sorunlu', say.sorunlu], ['bekleyen', 'Onay bekleyen', say.bekleyen], ['hepsi', 'Tümü', gorunen.length]]) + '</div>';
+  var oncelik = { kirmizi: 0, amber: 1, yesil: 2 };       // her ayda once sorunlu, sonra uyari, sonra temiz
+  var yillar = {}; donemler.forEach(function (d) { (yillar[d.slice(0, 4)] = yillar[d.slice(0, 4)] || []).push(d); });
+  Object.keys(yillar).sort().forEach(function (yil) {
+    var yAcik = acikYil.indexOf(yil) >= 0, yN = tum.filter(function (k) { return k.donem.slice(0, 4) === yil; }).length;
+    h += '<button class="agac-yil" data-yil="' + yil + '"><b>' + yil + '</b><span class="ok' + (yAcik ? ' acik' : '') + '">⌄</span>' +
+      '<span class="sag">' + yN + ' kontrol</span></button>';
+    if (!yAcik) return;
+    yillar[yil].forEach(function (d) {
+      var dk = tum.filter(function (k) { return k.donem === d; }), rs = { kirmizi: 0, amber: 0, yesil: 0 };
+      dk.forEach(function (k) { rs[k.renk]++; });
+      var aAcik = acik.indexOf(d) >= 0;
+      h += '<button class="agac-ay' + (aAcik ? ' acik' : '') + '" data-ay="' + d + '"><span class="ad">' + esc(AYLAR_UZUN[+d.slice(5) - 1]) + '</span>' +
+        (dk.length ? '<span class="ozet"><i class="kirmizi-y">' + (rs.kirmizi ? '✖ ' + rs.kirmizi : '') + '</i><i class="amber-y">' + (rs.amber ? '! ' + rs.amber : '') +
+          '</i><i class="yesil-y">' + (rs.yesil ? '✔ ' + rs.yesil : '') + '</i></span>' : '<span class="ozet soluk">—</span>') +
+        '<span class="ok' + (aAcik ? ' acik' : '') + '">›</span></button>';
+      if (!aAcik) return;
+      var dl = dk.filter(suz).sort(function (a, b) { return (oncelik[a.renk] - oncelik[b.renk]) || a.firma.localeCompare(b.firma, 'tr'); });
+      h += '<div class="agac-ic">' + (dl.length ? dl.map(kdvKart).join('') :
+        '<div class="bos" style="padding:10px">' + (!dk.length ? 'Bu ay henüz kontrol yok.' : D.kSuz === 'sorunlu' ? '✔ Bu ayda sorunlu kontrol yok.' : 'Kayıt yok.') + '</div>') + '</div>';
+    });
   });
   return h;
 }
-function donemTik(v) {
-  var tum = {}; kontrolKayitlari().forEach(function (k) { if (k.tur === 'kdv') tum[k.donem] = 1; });
-  var hepsi = Object.keys(tum), sec = (D.kDonemler || []).slice();
-  if (v === '*') sec = sec.length === hepsi.length ? [] : hepsi;
-  else if (sec.indexOf(v) >= 0) sec.splice(sec.indexOf(v), 1);
-  else sec.push(v);
-  D.kDonemler = sec; D.kDonemBos = !sec.length;
-  localStorage.setItem('cep_kdonemler', JSON.stringify(sec));
+var ILK_DONEM = '2026-11';   // KDV ekrani Kasim 2026'dan itibaren
+function agacAc(tur, v) {
+  var alan = tur === 'yil' ? 'kYillar' : 'kDonemler', l = (D[alan] || []).slice();
+  if (l.indexOf(v) >= 0) l.splice(l.indexOf(v), 1); else l.push(v);
+  D[alan] = l; yaz(tur === 'yil' ? 'cep_kyillar' : 'cep_kdonemler', l);
   ciz.odak = false; ciz();
 }
 function kdvKart(k) {
@@ -673,7 +678,8 @@ document.addEventListener('click', function (e) {
   if (t.id === 'g-btn') { giris(); return; }
   if (t.id === 'cikis') { if (confirm('Bu telefondan çıkış yapılsın mı?')) cikis(); return; }
   if (t.id === 'l-onay') { lisansOnayla(t); return; }
-  if (t.dataset.dtik) { donemTik(t.dataset.dtik); return; }
+  if (t.dataset.yil) { agacAc('yil', t.dataset.yil); return; }
+  if (t.dataset.ay) { agacAc('ay', t.dataset.ay); return; }
   if (t.dataset.cip) {
     D[t.dataset.cip] = t.dataset.v; ciz.odak = false;
     ciz(); return;

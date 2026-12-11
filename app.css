@@ -202,3 +202,18 @@ select { appearance: none; }
 .cip.tik .kutu { width: 16px; height: 16px; border-radius: 4px; border: 2px solid var(--soluk); display: inline-flex;
   align-items: center; justify-content: center; font-size: 11px; font-weight: 900; line-height: 1; flex: none; }
 .cip.tik.secili .kutu { border-color: #fff; background: #fff; color: var(--mavi); }
+/* v7: yil > ay agaci (kenar cubugu gibi) */
+.agac-yil { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: 0; color: var(--yazi);
+  padding: 14px 6px 6px; text-align: left; }
+.agac-yil b { font-size: 18px; }
+.agac-yil .ok { color: var(--soluk); font-size: 16px; transition: transform .15s; transform: rotate(-90deg); }
+.agac-yil .ok.acik { transform: none; }
+.agac-yil .sag { margin-left: auto; font-size: 12px; color: var(--soluk); }
+.agac-ay { display: flex; align-items: center; gap: 8px; width: 100%; background: var(--kart); border: 1px solid var(--cizgi);
+  color: var(--yazi); border-radius: 12px; padding: 13px 14px; margin: 6px 0 0; text-align: left; font-size: 15px; }
+.agac-ay.acik { background: var(--kart2); }
+.agac-ay .ad { font-weight: 600; flex: 1; }
+.agac-ay .ozet { display: flex; gap: 8px; font-size: 13px; font-weight: 700; } .agac-ay .ozet i { font-style: normal; }
+.agac-ay .ok { color: var(--soluk); font-size: 20px; transition: transform .15s; }
+.agac-ay .ok.acik { transform: rotate(90deg); }
+.agac-ic { padding: 8px 0 4px 10px; border-left: 2px solid var(--cizgi); margin-left: 10px; }
