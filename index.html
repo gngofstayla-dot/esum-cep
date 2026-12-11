@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ESUM Cep">
+<meta name="robots" content="noindex, nofollow">
+<title>ESUM Cep</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="giris" class="giris gizli">
+  <div class="giris-kutu">
+    <img src="icon-192.png" alt="" class="giris-logo">
+    <h1>ESUM Cep</h1>
+    <p class="soluk">Yönetim panelinin şifresiyle bir kez giriş yapın. Şifre telefonda saklanmaz.</p>
+    <input id="g-ad" placeholder="Bu telefonun adı (ör. Umut telefon)" autocomplete="off">
+    <input id="g-sifre" type="password" placeholder="Panel şifresi" autocomplete="current-password">
+    <button id="g-btn" class="btn ana">Giriş</button>
+    <div id="g-hata" class="hata"></div>
+  </div>
+</div>
+
+<div id="uyg" class="uyg gizli">
+  <header class="ust">
+    <div class="ust-sol">
+      <div class="ust-baslik" id="baslik">Özet</div>
+      <div class="ust-alt" id="durum">—</div>
+    </div>
+    <button id="yenile" class="ikon-btn" aria-label="Yenile">⟳</button>
+  </header>
+  <main id="icerik"></main>
+  <nav class="alt">
+    <button data-s="ozet" class="sek secili"><span>◉</span>Özet</button>
+    <button data-s="edefter" class="sek"><span>▤</span>E-Defter</button>
+    <button data-s="cihaz" class="sek"><span>▣</span>Cihazlar</button>
+    <button data-s="akis" class="sek"><span>≋</span>Akış</button>
+  </nav>
+</div>
+
+<div id="perde" class="perde gizli"></div>
+<div id="sayfa" class="sayfa gizli"></div>
+<div id="bildiri" class="bildiri gizli"></div>
+<script src="app.js"></script>
+</body>
+</html>
