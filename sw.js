@@ -1,6 +1,6 @@
 /* ESUM Cep: uygulama dosyalari telefonda saklanir -> internet olmasa da aninda acilir.
  * Yeni surum yayinlaninca SURUM degisir; telefon bir sonraki acilista kendini gunceller. */
-var SURUM = 'esum-cep-2026.12.11.2';
+var SURUM = 'esum-cep-2026.12.11.3';
 var DOSYALAR = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
@@ -8,7 +8,7 @@ self.addEventListener('install', function (e) {
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.filter(function (k) { return k !== SURUM; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(ks.filter(function (k) { return k !== SURUM && k !== 'esum-cep-pdf'; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener('fetch', function (e) {

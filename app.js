@@ -1,17 +1,17 @@
-/* ESUM Cep — yonetim panelinin telefon uygulamasi: kontrol, belgeler (PDF), raporlar, lisans onayi.
+/* ESUM Cep — yonetim panelinin telefon uygulamasi: KDV kontrol sonuclari, defter berat PDF'leri, lisans onayi.
  * Acilista son veriler telefondan aninda gosterilir, guncel veri arkadan gelir (WhatsApp gibi).
  * Luca'ya / GIB'e hicbir sey yazmaz. Sifre saklanmaz; yalniz oturum anahtari saklanir. */
 'use strict';
 var API = 'https://script.google.com/macros/s/AKfycbyKBlKe9EtHGAn8C7x8X6d3yeU2SH3cbSEw92y_fLYcGcwrg_AyHUHC2hse15gOQK1H/exec';
 var AYLAR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 var AYLAR_UZUN = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-var SEKMELER = { kontrol: 'Kontrol', belge: 'Belgeler', rapor: 'Raporlar', diger: 'Diğer' };
+var SEKMELER = { kdv: 'KDV Kontrol', berat: 'Defter Berat', lisans: 'Lisans' };
 
 var D = {
-  sekme: SEKMELER[localStorage.getItem('cep_sekme')] ? localStorage.getItem('cep_sekme') : 'kontrol',
+  sekme: SEKMELER[localStorage.getItem('cep_sekme')] ? localStorage.getItem('cep_sekme') : 'kdv',
   ozet: oku('cep_ozet'), ed: oku('cep_ed'), kon: oku('cep_kon'), bel: oku('cep_bel'),
   yil: String(new Date().getFullYear()), yukleniyor: 0,
-  kSuz: 'sorunlu', kAra: '', bSuz: 'hepsi', bAra: '', bDonem: '', rAra: '', dAlt: 'talep', akSuz: 'hepsi', akAra: '', akSay: 60,
+  kSuz: 'sorunlu', kAra: '', eSuz: 'hepsi', eAra: '',
   detay: {}
 };
 
@@ -184,7 +184,7 @@ function ciz() {
   document.querySelectorAll('.sek').forEach(function (b) { b.classList.toggle('secili', b.dataset.s === D.sekme); });
   $('#baslik').textContent = SEKMELER[D.sekme];
   var m = $('#icerik'), ust = m.scrollTop, ayni = ciz.son === D.sekme;
-  m.innerHTML = { kontrol: ekranKontrol, belge: ekranBelge, rapor: ekranRapor, diger: ekranDiger }[D.sekme]();
+  m.innerHTML = { kdv: ekranKontrol, berat: ekranBerat, lisans: ekranLisans }[D.sekme]();
   ciz.son = D.sekme; m.scrollTop = ayni ? ust : 0;
   var ara = $('#ara', m); if (ara && ciz.odak) { ara.focus(); ara.setSelectionRange(ara.value.length, ara.value.length); }
 }
@@ -200,7 +200,7 @@ function araKutu(alan, yer) { return '<input id="ara" data-ara="' + alan + '" pl
 // ---- KONTROL
 function ekranKontrol() {
   if (!D.kon) return veriYok();
-  var hepsi = kontrolKayitlari(), q = trK(D.kAra);
+  var hepsi = kontrolKayitlari().filter(function (k) { return k.tur === 'kdv'; }), q = trK(D.kAra);
   var say = { sorunlu: 0, bekleyen: 0, kdv: 0, gecici: 0 };
   hepsi.forEach(function (k) {
     if (k.renk !== 'yesil') say.sorunlu++;
@@ -220,8 +220,7 @@ function ekranKontrol() {
     '<div class="sayac amber"><b>' + am + '</b><small>Uyarı</small></div>' +
     '<div class="sayac yesil"><b>' + (hepsi.length - kr - am) + '</b><small>Temiz</small></div></div>';
   h += '<div class="arac">' + araKutu('kAra', 'Firma, dönem ya da hazırlayan ara') +
-    cipler('kSuz', [['sorunlu', 'Sorunlu', say.sorunlu], ['bekleyen', 'Onay bekleyen', say.bekleyen], ['kdv', 'KDV', say.kdv],
-                    ['gecici', 'Geçici vergi', say.gecici], ['hepsi', 'Tümü', hepsi.length]]) + '</div>';
+    cipler('kSuz', [['sorunlu', 'Sorunlu', say.sorunlu], ['bekleyen', 'Onay bekleyen', say.bekleyen], ['hepsi', 'Tümü', hepsi.length]]) + '</div>';
   if (!liste.length) return h + '<div class="bos">' + (D.kSuz === 'sorunlu' ? '✔ Sorunlu kontrol yok.' : 'Kayıt yok.') + '</div>';
   return h + '<div class="kart liste">' + liste.map(kontrolSatir).join('') + '</div>';
 }
@@ -328,208 +327,86 @@ function geciciDetay(v) {
   }).join('') || '<div class="bos">Ayrıntı boş.</div>';
 }
 
-// ---- BELGELER
-function ekranBelge() {
-  if (!D.bel && !D.ed) return veriYok();
-  var tum = tumBelgeler(), q = trK(D.bAra);
-  var donemler = {}; tum.forEach(function (b) { if (b.donem) donemler[b.donem] = 1; });
-  var dl = Object.keys(donemler).sort().reverse().slice(0, 8);
-  var say = { hepsi: tum.length, fatura: 0, rapor: 0, berat: 0 }; tum.forEach(function (b) { say[b.tur] = (say[b.tur] || 0) + 1; });
-  var liste = tum.filter(function (b) {
-    if (D.bSuz !== 'hepsi' && b.tur !== D.bSuz) return false;
-    if (D.bDonem && b.donem !== D.bDonem) return false;
-    return !q || trK(b.firma + ' ' + b.ad + ' ' + (b.vkn || '')).indexOf(q) >= 0;
-  });
-  var h = '<div class="arac">' + araKutu('bAra', 'Firma, VKN ya da belge adı ara') +
-    cipler('bSuz', [['hepsi', 'Tümü', say.hepsi], ['fatura', 'Fatura PDF', say.fatura], ['rapor', 'Kontrol raporu', say.rapor], ['berat', 'E-Defter beratı', say.berat]]) +
-    cipler('bDonem', [['', 'Tüm dönemler']].concat(dl.map(function (d) { return [d, donemAd(d)]; }))) + '</div>';
-  if (!liste.length) return h + '<div class="bos">Belge yok.</div>';
-  var gr = belgeGrupla(liste), sira = Object.keys(gr).sort(function (a, b) { return gr[a].ad.localeCompare(gr[b].ad, 'tr'); });
-  belgeGrupla.son = gr;
-  h += '<div class="kart liste">' + sira.slice(0, 150).map(function (k) {
-    var g = gr[k], s = {}; g.l.forEach(function (b) { s[b.tur] = (s[b.tur] || 0) + 1; });
-    var son = g.l.reduce(function (m, b) { return b.donem > m ? b.donem : m; }, '');
-    return '<div class="satir dokun" data-bfirma="' + esc(k) + '"><div class="avatar">' + bas(g.ad) + '</div><div class="govde">' +
-      '<div class="ad">' + esc(g.ad) + '</div><div class="ac">' +
-      ['fatura', 'rapor', 'berat', 'diger'].filter(function (t) { return s[t]; }).map(function (t) { return TUR_SIMGE[t] + ' ' + s[t]; }).join('  ') +
-      '</div></div><div class="sag">' + esc(donemAd(son)) + ' ›</div></div>';
-  }).join('') + '</div>';
-  if (sira.length > 150) h += '<div class="bos" style="padding:10px">' + (sira.length - 150) + ' firma daha — aramayla bulun.</div>';
-  return h;
+// ---- DEFTER BERAT
+function ekranBerat() {
+  if (!D.ed || !D.ed.firmalar) return veriYok();
+  var son = (edOzet() || {}).son || 0, q = trK(D.eAra), say = { hepsi: 0, eksik: 0, onaysiz: 0 };
+  var l = D.ed.firmalar.map(function (f) {
+    var on = false; for (var a in f.m) if (f.m[a].s === 1) on = true;
+    var x = { f: f, eksik: son ? firmaEksik(f, son).length : 0, onaysiz: on };
+    say.hepsi++; if (x.eksik) say.eksik++; if (on) say.onaysiz++;
+    return x;
+  }).filter(function (x) {
+    if (D.eSuz === 'eksik' && !x.eksik) return false;
+    if (D.eSuz === 'onaysiz' && !x.onaysiz) return false;
+    return !q || trK(edAdi(x.f) + ' ' + x.f.v).indexOf(q) >= 0;
+  }).sort(function (a, b) { return edAdi(a.f).localeCompare(edAdi(b.f), 'tr'); });
+  var h = '<div class="arac">' + araKutu('eAra', 'Firma ya da VKN ara') +
+    cipler('eSuz', [['hepsi', 'Tümü', say.hepsi], ['eksik', 'Eksik ay', say.eksik], ['onaysiz', 'Onay bekleyen', say.onaysiz]]) + '</div>';
+  if (!l.length) return h + '<div class="bos">Firma yok.</div>';
+  return h + '<div class="kart liste">' + l.slice(0, 200).map(function (x) {
+    var f = x.f, s = '';
+    for (var a = 1; a <= 12; a++) {
+      var m = f.m[a], c = m && m.s ? 's' + m.s : (a <= son ? 'eksik' : '');
+      s += '<span class="ay ' + c + ((m && (m.p || []).length) ? ' dolu' : '') + '">' + AYLAR[a - 1][0] + '</span>';
+    }
+    return '<div class="satir dokun" data-berat="' + esc(f.v) + '"><div class="govde"><div class="ad">' + esc(edAdi(f)) + '</div>' +
+      '<div class="ac">VKN ' + esc(f.v) + (x.eksik ? ' • <span class="kirmizi-y">' + x.eksik + ' ay eksik</span>' : '') + '</div>' +
+      '<div class="aylar">' + s + '</div></div><div class="sag">›</div></div>';
+  }).join('') + '</div>' + (l.length > 200 ? '<div class="bos" style="padding:10px">' + (l.length - 200) + ' firma daha — aramayla bulun.</div>' : '');
 }
-function belgeGrupla(liste) {
-  var gr = {};
-  liste.forEach(function (b) {
-    var k = firmaJeton(b.firma).slice(0, 2).join(' ') || b.firma;
-    var g = gr[k] = gr[k] || { ad: b.firma, l: [] };
-    g.l.push(b); if (b.kaynak === 'arsiv' && b.firma.length < g.ad.length) g.ad = b.firma;
-  });
-  return gr;
-}
-function belgeFirmaSayfa(k) {
-  var g = (belgeGrupla.son || {})[k]; if (!g) return;
-  var dn = {}; g.l.forEach(function (b) { (dn[b.donem] = dn[b.donem] || []).push(b); });
-  var h = '<div class="tutamak"></div><h2>' + esc(g.ad) + '</h2><div class="ac soluk">' + g.l.length + ' belge</div>';
-  Object.keys(dn).sort().reverse().forEach(function (d) {
-    var l = dn[d].sort(function (a, b) { return ({ fatura: 0, rapor: 1, berat: 2, diger: 3 }[a.tur] - { fatura: 0, rapor: 1, berat: 2, diger: 3 }[b.tur]) || a.ad.localeCompare(b.ad, 'tr'); });
-    h += '<h3 class="ara-baslik">' + esc(donemAd(d)) + '</h3>' + l.map(belgeDugme).join('');
-  });
+function beratSayfa(vkn) {
+  var f = ((D.ed && D.ed.firmalar) || []).filter(function (x) { return x.v === vkn; })[0]; if (!f) return;
+  var son = (edOzet() || {}).son || 0;
+  var h = '<div class="tutamak"></div><h2>' + esc(edAdi(f)) + '</h2><div class="ac soluk">VKN ' + esc(f.v) + ' • E-Defter ' + esc(D.ed.yil) + '</div>';
+  var var_ = false;
+  for (var a = 12; a >= 1; a--) {
+    var m = f.m[a]; if (!m && a > son) continue;
+    var p = (m && m.p) || [];
+    var hp = m && m.s === 2 ? '<span class="hap yesil">✔ Onaylı</span>' : m && m.s === 1 ? '<span class="hap amber">⏳ Onay bekliyor</span>' : '<span class="hap kirmizi">✖ Yok</span>';
+    h += '<div class="ay-satir"><h3>' + AYLAR_UZUN[a - 1] + '</h3>' + hp + '</div>';
+    h += p.length ? p.map(function (x) {
+      return belgeDugme({ kaynak: 'edefter', firma: edAdi(f), donem: D.ed.yil + '-' + ('0' + a).slice(-2), ad: x[0], boyut: x[2], id: x[1], tur: 'berat' });
+    }).join('') : '<div class="ac soluk" style="padding:0 4px">PDF yok.</div>';
+    var_ = true;
+  }
+  if (!var_) h += '<div class="bos">Bu yıl için kayıt yok.</div>';
   sayfaAc(h);
 }
 function belgeDugme(b) {
-  return '<button class="pdf" data-belge="' + esc(b.id) + '" data-kaynak="' + b.kaynak + '" data-ad="' + esc(b.firma + ' ' + b.donem + ' ' + b.ad) + '">' +
+  var pdf = /\.pdf$/i.test(b.ad);
+  return '<button class="pdf" data-belge="' + esc(b.id) + '" data-kaynak="' + b.kaynak + '" data-ad="' + esc(b.ad) + '" data-baslik="' + esc(b.firma + ' • ' + donemAd(b.donem)) + '">' +
     '<span class="simge">' + TUR_SIMGE[b.tur] + '</span><span class="govde"><div class="ad">' + esc(b.ad) + '</div>' +
-    '<div class="ac soluk tek">' + esc(donemAd(b.donem)) + ' • ' + TUR_AD[b.tur] + ' • ' + boyut(b.boyut) + '</div></span><span class="paylas">⤴</span></button>';
+    '<div class="ac soluk tek">' + esc(donemAd(b.donem)) + ' • ' + TUR_AD[b.tur] + ' • ' + boyut(b.boyut) + '</div></span><span class="paylas">' + (pdf ? '👁' : '⤴') + '</span></button>';
 }
 
-// ---- RAPORLAR
-function firmaListesi() {
-  var l = [];
-  function ekle(ad, vkn) {
-    if (!ad) return;
-    for (var i = 0; i < l.length; i++) if (firmaAyni(l[i].ad, ad) || (vkn && l[i].vkn === vkn)) {
-      if (!l[i].vkn && vkn) l[i].vkn = vkn; if (!vkn && ad.length < l[i].ad.length) l[i].ad = ad; return;
-    }
-    l.push({ ad: ad, vkn: vkn || '' });
-  }
-  kontrolKayitlari().forEach(function (k) { ekle(k.firma); });
-  ((D.bel && D.bel.belgeler) || []).forEach(function (r) { ekle(r[0]); });
-  ((D.ed && D.ed.firmalar) || []).forEach(function (f) { ekle(f.a || ('VKN ' + f.v), f.v); });
-  return l.sort(function (a, b) { return a.ad.localeCompare(b.ad, 'tr'); });
-}
-function ekranRapor() {
-  if (!D.kon && !D.ed) return veriYok();
-  var e = edOzet() || { eksik: [], son: 0 }, kk = kontrolKayitlari();
-  var kdvSorun = kk.filter(function (k) { return k.tur === 'kdv' && k.renk !== 'yesil'; });
-  var kdvBek = kk.filter(function (k) { return k.tur === 'kdv' && (!k.kontrol || k.kontrol === 'Bekliyor'); });
-  var gecSorun = kk.filter(function (k) { return k.tur === 'gecici' && k.renk !== 'yesil'; });
-  var onaysiz = ((D.ed && D.ed.firmalar) || []).filter(function (f) { for (var a in f.m) if (f.m[a].s === 1) return true; return false; });
-  var h = '<h3 class="ara-baslik" style="margin-top:0">Ofis listeleri</h3><div class="izgara">' +
-    raporKart('edeksik', '📒', 'E-Defter eksik', e.eksik.length, 'kirmizi', e.son ? AYLAR_UZUN[e.son - 1] + ' dahil' : '') +
-    raporKart('edonaysiz', '⏳', 'GİB onayı bekleyen', onaysiz.length, 'amber', 'E-Defter') +
-    raporKart('kdvsorun', '💰', 'KDV sorunlu', kdvSorun.length, 'kirmizi', 'kontrol sonucu') +
-    raporKart('kdvbekleyen', '✍', 'KDV onay bekleyen', kdvBek.length, 'amber', 'mali müşavir') +
-    raporKart('gecsorun', '🧾', 'Geçici vergi sorunlu', gecSorun.length, 'kirmizi', 'hata / uyarı') +
-    raporKart('edozet', '📈', 'E-Defter özeti', e.onayli || 0, 'yesil', e.son ? AYLAR_UZUN[e.son - 1] + ' onaylı' : '') + '</div>';
-  var q = trK(D.rAra), fl = firmaListesi().filter(function (f) { return !q || trK(f.ad + ' ' + f.vkn).indexOf(q) >= 0; });
-  h += '<h3 class="ara-baslik">Firma karnesi</h3><div class="arac">' + araKutu('rAra', 'Firma ya da VKN ara') + '</div>';
-  h += '<div class="kart liste">' + fl.slice(0, 80).map(function (f) {
-    return '<div class="satir dokun" data-karne="' + esc(f.ad) + '" data-vkn="' + esc(f.vkn) + '"><div class="avatar">' + bas(f.ad) + '</div><div class="govde">' +
-      '<div class="ad">' + esc(f.ad) + '</div><div class="ac">' + (f.vkn ? 'VKN ' + esc(f.vkn) : '&nbsp;') + '</div></div><div class="sag">›</div></div>';
-  }).join('') + (fl.length > 80 ? '<div class="bos" style="padding:10px">… ' + (fl.length - 80) + ' firma daha</div>' : '') + '</div>';
-  return h;
-}
-function raporKart(id, simge, ad, n, renk, alt) {
-  return '<div class="sayac ' + (n ? renk : '') + ' dokun" data-rapor="' + id + '"><b>' + n + '</b><small>' + simge + ' ' + ad + '</small>' +
-    (alt ? '<small class="alt2">' + esc(alt) + '</small>' : '') + '</div>';
-}
-function raporSayfa(id) {
-  var e = edOzet() || { eksik: [], son: 0 }, kk = kontrolKayitlari(), baslik = '', satirlar = [], metin = [];
-  if (id === 'edeksik') {
-    baslik = 'E-Defter eksik firmalar';
-    e.eksik.sort(function (a, b) { return edAdi(a[0]).localeCompare(edAdi(b[0]), 'tr'); }).forEach(function (x) {
-      var ay = x[1].map(function (a) { return AYLAR[a - 1]; }).join(', ');
-      satirlar.push(['kirmizi', edAdi(x[0]), 'VKN ' + x[0].v + ' • eksik: ' + ay]); metin.push('• ' + edAdi(x[0]) + ' — eksik: ' + ay);
-    });
-  } else if (id === 'edonaysiz') {
-    baslik = 'GİB onayı bekleyen E-Defterler';
-    ((D.ed && D.ed.firmalar) || []).forEach(function (f) {
-      var a = []; for (var m in f.m) if (f.m[m].s === 1) a.push(AYLAR[m - 1]);
-      if (a.length) { satirlar.push(['amber', edAdi(f), 'VKN ' + f.v + ' • ' + a.join(', ')]); metin.push('• ' + edAdi(f) + ' — ' + a.join(', ')); }
-    });
-  } else if (id === 'edozet') {
-    baslik = 'E-Defter özeti ' + D.yil;
-    for (var a = 1; a <= (e.son || 0); a++) {
-      var on = 0, bk = 0, yk = 0;
-      ((D.ed && D.ed.firmalar) || []).forEach(function (f) { var x = f.m[a]; if (x && x.s === 2) on++; else if (x && x.s === 1) bk++; else yk++; });
-      satirlar.push([yk ? 'amber' : 'yesil', AYLAR_UZUN[a - 1], on + ' onaylı • ' + bk + ' onay bekliyor • ' + yk + ' yok']);
-      metin.push(AYLAR_UZUN[a - 1] + ': ' + on + ' onaylı, ' + bk + ' bekliyor, ' + yk + ' yok');
-    }
-  } else {
-    var f = { kdvsorun: function (k) { return k.tur === 'kdv' && k.renk !== 'yesil'; },
-              kdvbekleyen: function (k) { return k.tur === 'kdv' && (!k.kontrol || k.kontrol === 'Bekliyor'); },
-              gecsorun: function (k) { return k.tur === 'gecici' && k.renk !== 'yesil'; } }[id];
-    baslik = { kdvsorun: 'KDV kontrolü sorunlu firmalar', kdvbekleyen: 'KDV onayı bekleyenler', gecsorun: 'Geçici vergi sorunlu firmalar' }[id];
-    kk.filter(f).forEach(function (k) {
-      satirlar.push([k.renk, k.firma, donemAd(k.donem) + ' • ' + String(k.ozet || '').slice(0, 120), k.anahtar]);
-      metin.push('• ' + k.firma + ' (' + donemAd(k.donem) + ')' + (k.ozet ? ' — ' + String(k.ozet).slice(0, 100) : ''));
-    });
-  }
-  var h = '<div class="tutamak"></div><div class="baslik-satir"><h2>' + esc(baslik) + '</h2><button class="btn kucuk" id="rp-paylas">⤴ Paylaş</button></div>' +
-    '<div class="ac soluk">' + satirlar.length + ' kayıt • ' + esc(once((D.kon && D.kon.saat) || (D.ed && D.ed.saat))) + '</div>' +
-    (satirlar.length ? '<div class="liste">' + satirlar.map(function (s) {
-      return '<div class="satir' + (s[3] ? ' dokun" data-kontrol="' + esc(s[3]) : '') + '"><span class="serit ' + s[0] + '"></span><div class="govde"><div class="ad">' + esc(s[1]) + '</div><div class="ac">' + esc(s[2]) + '</div></div></div>';
-    }).join('') + '</div>' : '<div class="bos">✔ Liste boş.</div>');
-  sayfaAc(h);
-  raporSayfa.metin = baslik + ' (' + new Date().toLocaleDateString('tr-TR') + ')\n\n' + (metin.join('\n') || 'Kayıt yok.') + '\n\n— ESUM Cep';
-}
-function karneSayfa(ad, vkn) {
-  var f = ((D.ed && D.ed.firmalar) || []).filter(function (x) { return (vkn && x.v === vkn) || firmaAyni(x.a, ad); })[0];
-  var h = '<div class="tutamak"></div><h2>' + esc(ad) + '</h2><div class="ac soluk">' + (f ? 'VKN ' + esc(f.v) + (f.b ? ' • ' + esc(f.b) + ' berat' : '') : 'Firma karnesi') + '</div>';
-  var son = (edOzet() || {}).son || 0;
-  if (f) {
-    h += '<h3 class="ara-baslik">E-Defter ' + esc(D.ed.yil) + '</h3><div class="ay-buyuk">';
-    for (var a = 1; a <= 12; a++) {
-      var x = f.m[a], c = x && x.s ? 's' + x.s : (a <= son ? 'eksik' : '');
-      var t = x && x.s === 2 ? '✔ Onaylı' : x && x.s === 1 ? '⏳ Onaysız' : (a <= son ? '✖ Yok' : '');
-      h += '<div class="ay ' + c + '">' + AYLAR[a - 1] + '<small>' + t + '</small></div>';
-    }
-    h += '</div>';
-  }
-  var kk = kontrolKayitlari().filter(function (k) { return firmaAyni(k.firma, ad); });
-  h += '<h3 class="ara-baslik">Kontroller</h3>' + (kk.length ? '<div class="liste">' + kk.map(kontrolSatir).join('') + '</div>' : '<div class="ac soluk">Kontrol kaydı yok.</div>');
-  var bl = tumBelgeler().filter(function (b) { return (vkn && b.vkn === vkn) || firmaAyni(b.firma, ad); })
-    .sort(function (a, b) { return String(b.donem).localeCompare(String(a.donem)); });
-  h += '<h3 class="ara-baslik">Belgeler</h3>' + (bl.length ? bl.slice(0, 40).map(belgeDugme).join('') : '<div class="ac soluk">Belge yok.</div>');
-  sayfaAc(h);
-}
-
-// ---- DIGER (lisans talepleri, cihazlar, akis)
-function ekranDiger() {
+// ---- LISANS
+function ekranLisans() {
   var o = D.ozet; if (!o) return veriYok();
-  var h = cipler('dAlt', [['talep', 'Lisans talepleri', o.talepler.length], ['cihaz', 'Cihazlar', o.cihazlar.length], ['akis', 'Akış'], ['bildirim', 'Geri bildirim']]);
-  if (D.dAlt === 'talep') {
-    h += o.talepler.length ? '<div class="kart liste">' + o.talepler.map(function (t) {
-      return '<div class="satir"><span class="serit amber"></span><div class="govde"><div class="ad">' + esc(t[2] || t[1]) + '</div>' +
-        '<div class="ac">' + esc(t[3]) + ' • ' + esc(once(t[0])) + '</div><div class="ac kod">' + esc(t[1]) + '</div>' + (t[4] ? '<div class="ac">“' + esc(t[4]) + '”</div>' : '') +
-        '<div class="dugmeler"><button class="btn ana kucuk" data-onay="' + esc(t[1]) + '">✔ Onayla</button><button class="btn kucuk" data-red="' + esc(t[1]) + '">Reddet</button></div></div></div>';
-    }).join('') + '</div>' : '<div class="bos">✔ Bekleyen lisans talebi yok.</div>';
-    h += '<div class="ac soluk" style="padding:4px 6px">Telefondan yalnızca normal lisans verilir; yönetici lisansı yalnız panelden verilir.</div>';
-  } else if (D.dAlt === 'cihaz') {
-    var gr = {};
-    o.cihazlar.slice().sort(function (a, b) { return (tarih(b[5]) || 0) - (tarih(a[5]) || 0); })
-      .forEach(function (c) { var g = c[7] || 'DAĞDELEN MÜŞAVİRLİK'; (gr[g] = gr[g] || []).push(c); });
-    Object.keys(gr).sort().forEach(function (g) {
-      h += '<div class="kart liste"><h3>🏢 ' + esc(g) + ' <span class="sag">' + gr[g].length + '</span></h3>' + gr[g].map(function (c) {
-        var t = tarih(c[5]), dk = t ? (Date.now() - t) / 60000 : 1e9;
-        var rk = c[6] === 'İptal' ? 'kirmizi' : dk < 15 ? 'yesil' : dk < 1440 ? 'amber' : '';
-        var dr = c[6] === 'İptal' ? 'Kapalı' : dk < 15 ? 'Açık' : once(c[5]);
-        return '<div class="satir"><div class="avatar">' + bas(c[2]) + '</div><div class="govde"><div class="ad">' + esc(c[2] || c[0]) + '</div>' +
-          '<div class="ac">' + esc(c[3]) + ' • ' + esc(c[1]) + '</div><div class="ac">' +
-          (c[8] ? '<span class="hap ' + (/Yönetici/.test(c[8]) ? 'mavi' : 'yesil') + '">' + esc(c[8]) + '</span>' : '<span class="hap kirmizi">Lisans yok</span>') +
-          '<span class="hap">' + esc(c[4]) + '</span></div></div><div class="sag"><span class="nokta ' + rk + '"></span> ' + esc(dr) + '</div></div>';
-      }).join('') + '</div>';
-    });
-  } else if (D.dAlt === 'akis') {
-    h += '<div class="arac">' + araKutu('akAra', 'Firma, bilgisayar, işlem ara') + cipler('akSuz', [['hepsi', 'Tümü'], ['hata', 'Hatalar'], ['uyari', 'Uyarılar']]) + '</div>';
-    var q = trK(D.akAra), l = o.hareketler.filter(function (r) {
-      if (D.akSuz === 'hata' && seviyeRenk(r[5]) !== 'kirmizi') return false;
-      if (D.akSuz === 'uyari' && seviyeRenk(r[5]) !== 'amber') return false;
-      return !q || trK(r.join(' ')).indexOf(q) >= 0;
-    });
-    h += l.length ? '<div class="kart liste">' + l.slice(0, D.akSay).map(function (r) {
-      return '<div class="satir"><span class="nokta ' + seviyeRenk(r[5]) + '"></span><div class="govde"><div class="ad">' + esc(r[8] || r[4]) + '</div>' +
-        '<div class="ac">' + esc(r[2] || r[1]) + (r[6] ? ' • ' + esc(r[6]) : '') + (r[7] ? ' • ' + esc(r[7]) : '') + '</div></div><div class="sag">' + esc(once(r[0])) + '</div></div>';
-    }).join('') + '</div>' + (l.length > D.akSay ? '<button class="btn devami" id="devami">Daha fazla göster</button>' : '') : '<div class="bos">Kayıt yok.</div>';
-  } else {
-    var bl = o.bildirim || [];
-    h += bl.length ? '<div class="kart liste">' + bl.map(function (b) {
-      var acik = !/kapand|çözüld|tamam/i.test(b[8] || '');
-      return '<div class="satir"><span class="nokta ' + (acik ? 'amber' : 'yesil') + '"></span><div class="govde"><div class="ad">' + esc(b[5]) + (b[6] ? ' • ' + esc(b[6]) : '') + '</div>' +
-        '<div class="ac" style="white-space:pre-wrap">' + esc(b[7]) + '</div><div class="ac">' + esc(b[4]) + ' • ' + esc(b[2]) + ' <span class="hap ' + (acik ? 'amber' : 'yesil') + '">' + esc(b[8] || 'Yeni') + '</span></div>' +
-        (b[9] ? '<div class="ac mavi-y">↳ ' + esc(b[9]) + '</div>' : '') + '</div><div class="sag">' + esc(once(b[1])) + '</div></div>';
-    }).join('') + '</div>' : '<div class="bos">Geri bildirim yok.</div>';
-  }
+  var t = o.talepler || [];
+  var h = t.length ? '<div class="kart liste"><h3>Bekleyen lisans talepleri <span class="sag">' + t.length + '</span></h3>' + t.map(function (t) {
+    return '<div class="satir"><span class="serit amber"></span><div class="govde"><div class="ad">' + esc(t[2] || t[1]) + '</div>' +
+      '<div class="ac">' + esc(t[3]) + ' • ' + esc(once(t[0])) + '</div><div class="ac kod">' + esc(t[1]) + '</div>' + (t[4] ? '<div class="ac">“' + esc(t[4]) + '”</div>' : '') +
+      '<div class="dugmeler"><button class="btn ana kucuk" data-onay="' + esc(t[1]) + '">✔ Onayla</button><button class="btn kucuk" data-red="' + esc(t[1]) + '">Reddet</button></div></div></div>';
+  }).join('') + '</div>' : '<div class="bos">✔ Bekleyen lisans talebi yok.</div>';
+  h += '<div class="ac soluk" style="padding:4px 6px">Telefondan yalnızca normal lisans verilir; yönetici lisansı yalnız panelden verilir.</div>';
+  // Yetkilendirme: Ofis KDV yetkisi (tum kullanicilarin KDV kontrollerini gorur ve onaylar)
+  var tg = o.tumunuGoren || [], yon = o.yoneticiler || [], gr = {};
+  (o.cihazlar || []).filter(function (c) { return c[6] !== 'İptal'; }).forEach(function (c) {
+    var g = c[7] || 'DAĞDELEN MÜŞAVİRLİK'; (gr[g] = gr[g] || []).push(c);
+  });
+  h += '<h3 class="ara-baslik">Yetkilendirme — Ofis KDV yetkisi</h3>';
+  Object.keys(gr).sort().forEach(function (g) {
+    h += '<div class="kart liste"><h3>🏢 ' + esc(g) + '</h3>' + gr[g].sort(function (a, b) { return String(a[2]).localeCompare(String(b[2]), 'tr'); }).map(function (c) {
+      var yn = yon.indexOf(c[0]) >= 0, var_ = yn || tg.indexOf(c[0]) >= 0;
+      var dg = yn ? '<span class="hap mavi">Yönetici</span>' :
+        '<button class="btn kucuk' + (var_ ? '' : ' ana') + '" data-yetki="' + esc(c[0]) + '" data-ver="' + (var_ ? '' : '1') + '" data-ad="' + esc((c[2] || c[0]) + ' / ' + g) + '">' + (var_ ? 'Kaldır' : '👁 Yetki ver') + '</button>';
+      return '<div class="satir"><div class="avatar">' + bas(c[2]) + '</div><div class="govde"><div class="ad">' + esc(c[2] || c[0]) + '</div>' +
+        '<div class="ac">' + esc(c[3]) + (c[1] ? ' • ' + esc(c[1]) : '') + '</div><div class="ac">' +
+        (var_ ? '<span class="hap yesil">👁 Tüm ofisi görür</span>' : '<span class="hap">Sadece kendi kayıtları</span>') + '</div></div><div class="sag">' + dg + '</div></div>';
+    }).join('') + '</div>';
+  });
+  h += '<div class="ac soluk" style="padding:4px 6px">Yetkili bilgisayar, ESUM\'da tüm kullanıcıların KDV kontrollerini görür ve onaylayabilir.</div>';
   h += '<button class="btn devami" id="cikis">Bu telefondan çıkış yap</button>';
   return h;
 }
@@ -558,6 +435,15 @@ function lisansOnayla(btn) {
     setTimeout(function () { guncelle(true); }, 800);
   }).catch(function (e) { $('#l-hata').textContent = e.message; btn.disabled = false; btn.textContent = '✔ Lisansı onayla'; });
 }
+function yetkiDegistir(btn) {
+  var cihaz = btn.dataset.yetki, ver = !!btn.dataset.ver;
+  if (!confirm(ver ? btn.dataset.ad + ' tüm kullanıcıların KDV kontrollerini görsün ve onaylayabilsin mi?' : btn.dataset.ad + ' için ofis KDV yetkisi kaldırılsın mı?')) return;
+  btn.disabled = true;
+  oturumlu('cep_yetki', { cihaz: cihaz, ver: ver }).then(function (j) {
+    D.ozet.tumunuGoren = j.tumunuGoren || []; yaz('cep_ozet', D.ozet); ciz();
+    bildir(ver ? '👁 Yetki verildi' : 'Yetki kaldırıldı');
+  }).catch(function (e) { bildir(e.message); btn.disabled = false; });
+}
 function talepReddet(cihaz) {
   if (!confirm('Bu lisans talebi reddedilsin mi?')) return;
   oturumlu('cep_talep_reddet', { cihaz: cihaz }).then(function () {
@@ -573,61 +459,162 @@ function sayfaAc(h) {
   if (!acik) history.pushState({ s: 1 }, ''); else history.replaceState({ s: 1 }, '');
 }
 function sayfaKapat() { $('#sayfa').classList.add('gizli'); $('#perde').classList.add('gizli'); }
-window.addEventListener('popstate', function () { if (!$('#sayfa').classList.contains('gizli')) sayfaKapat(); });
+window.addEventListener('popstate', function () {
+  if (!$('#gorunum').classList.contains('gizli')) pdfKapat();
+  else if (!$('#sayfa').classList.contains('gizli')) sayfaKapat();
+});
 
 var MIME = { pdf: 'application/pdf', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xls: 'application/vnd.ms-excel',
              zip: 'application/zip', xml: 'application/xml', html: 'text/html' };
+// Belge baytlari: once telefondaki onbellek, yoksa panelden 4 MB'lik parcalarla
+var PDF_ONB = 'esum-cep-pdf';
+function onbAnahtar(kaynak, id) { return new Request(location.pathname.replace(/[^/]*$/, '') + '__belge/' + kaynak + '/' + encodeURIComponent(id)); }
+function belgeIndir(kaynak, id, ilerle) {
+  var ck = window.caches ? caches.open(PDF_ONB) : Promise.reject();
+  return ck.then(function (c) { return c.match(onbAnahtar(kaynak, id)); })
+    .then(function (r) { if (!r) throw 0; return r.arrayBuffer().then(function (b) { return new Uint8Array(b); }); })
+    .catch(function () {
+      var parcalar = [], basl = 0;
+      function sonraki() {
+        ilerle(basl);
+        return oturumlu(kaynak === 'edefter' ? 'cep_indir' : 'cep_arsiv_indir', { id: id, bas: basl }).then(function (j) {
+          var ikili = atob(j.veri), u = new Uint8Array(ikili.length);
+          for (var i = 0; i < ikili.length; i++) u[i] = ikili.charCodeAt(i);
+          parcalar.push(u); basl += u.length;
+          if (basl < j.toplam && u.length) return sonraki();
+        });
+      }
+      return sonraki().then(function () {
+        var t = new Uint8Array(basl), o = 0;
+        parcalar.forEach(function (p) { t.set(p, o); o += p.length; });
+        if (window.caches) caches.open(PDF_ONB).then(function (c) {
+          return c.put(onbAnahtar(kaynak, id), new Response(t.slice())).then(function () { return c.keys(); })
+            .then(function (ks) { ks.slice(0, Math.max(0, ks.length - 60)).forEach(function (k) { c.delete(k); }); });
+        }).catch(function () {});
+        return t;
+      });
+    });
+}
 function belgeAc(dugme) {
   var id = dugme.dataset.belge, kaynak = dugme.dataset.kaynak, ad = dugme.dataset.ad || 'belge';
-  var uz = (/\.([a-z0-9]+)$/i.exec(ad) || [, 'pdf'])[1].toLowerCase(), mime = MIME[uz] || 'application/octet-stream';
-  var eski = dugme.innerHTML, parcalar = [], basl = 0, ac = $('.ac', dugme);
+  var uz = (/\.([a-z0-9]+)$/i.exec(ad) || [, 'pdf'])[1].toLowerCase();
+  var eski = dugme.innerHTML, ac = $('.ac', dugme);
   dugme.disabled = true;
-  function sonraki() {
-    ac.textContent = 'İndiriliyor… ' + (basl ? boyut(basl) : '');
-    return oturumlu(kaynak === 'edefter' ? 'cep_indir' : 'cep_arsiv_indir', { id: id, bas: basl }).then(function (j) {
-      var ikili = atob(j.veri), u = new Uint8Array(ikili.length);
-      for (var i = 0; i < ikili.length; i++) u[i] = ikili.charCodeAt(i);
-      parcalar.push(u); basl += u.length;
-      if (basl < j.toplam && u.length) return sonraki();
-    });
-  }
-  sonraki().then(function () {
-    var blob = new Blob(parcalar, { type: mime });
-    var adi = ad.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!/\.[a-z0-9]+$/i.test(adi)) adi += '.' + uz;
-    var file = null; try { file = new File([blob], adi, { type: mime }); } catch (e) {}
-    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-      return navigator.share({ files: [file], title: adi }).catch(function () {});
-    }
-    var url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = adi; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
-  }).catch(function (e) { bildir(e.message); })
+  belgeIndir(kaynak, id, function (b) { ac.textContent = 'Açılıyor… ' + (b ? boyut(b) : ''); }).then(function (u8) {
+    if (uz === 'pdf') return pdfGoster(ad, dugme.dataset.baslik || '', u8);
+    dosyaPaylas(ad, uz, u8);
+  }).catch(function (e) { bildir(e.message || 'Açılamadı'); })
     .then(function () { dugme.disabled = false; dugme.innerHTML = eski; });
 }
-function metinPaylas(metin) {
-  if (navigator.share) { navigator.share({ text: metin }).catch(function () {}); return; }
-  try { navigator.clipboard.writeText(metin); bildir('Liste kopyalandı.'); } catch (e) { bildir('Paylaşılamadı.'); }
+function dosyaPaylas(ad, uz, u8) {
+  var mime = MIME[uz] || 'application/octet-stream', blob = new Blob([u8], { type: mime });
+  var adi = ad.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!/\.[a-z0-9]+$/i.test(adi)) adi += '.' + uz;
+  var file = null; try { file = new File([blob], adi, { type: mime }); } catch (e) {}
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: adi }).catch(function () {});
+  var url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = adi; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
 }
 
+// ---- uygulama ici PDF goruntuleyici (PDF.js; butunluk ozetiyle dogrulanarak yuklenir)
+var PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+var PDFJS_SRI = { lib: 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e',
+                  isci: 'sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2' };
+function pdfjsYukle() {
+  if (pdfjsYukle.p) return pdfjsYukle.p;
+  pdfjsYukle.p = new Promise(function (tamam, hata) {
+    var s = document.createElement('script');
+    s.src = PDFJS + 'pdf.min.js'; s.integrity = PDFJS_SRI.lib; s.crossOrigin = 'anonymous';
+    s.onload = tamam; s.onerror = function () { hata(new Error('PDF görüntüleyici yüklenemedi (internet bağlantısı?)')); };
+    document.head.appendChild(s);
+  }).then(function () {
+    return fetch(PDFJS + 'pdf.worker.min.js', { integrity: PDFJS_SRI.isci }).then(function (r) { return r.blob(); });
+  }).then(function (b) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([b], { type: 'text/javascript' }));
+  });
+  pdfjsYukle.p.catch(function () { pdfjsYukle.p = null; });
+  return pdfjsYukle.p;
+}
+var G = { pdf: null, zum: 1, ad: '', u8: null, gozcu: null };
+function pdfGoster(ad, baslik, u8) {
+  var g = $('#gorunum');
+  G.ad = ad; G.u8 = u8; G.zum = 1;
+  g.innerHTML = '<div class="g-ust"><button id="g-kapat" aria-label="Kapat">‹</button><div class="g-ad">' + esc(ad) +
+    (baslik ? '<div class="ac soluk" style="font-weight:400">' + esc(baslik) + '</div>' : '') + '</div>' +
+    '<button id="g-kucult" aria-label="Küçült">−</button><button id="g-buyut" aria-label="Büyüt">+</button><button id="g-paylas" aria-label="Paylaş">⤴</button></div>' +
+    '<div class="g-govde" id="g-govde"><div class="bos">Açılıyor…</div></div><div class="g-alt" id="g-alt"></div>';
+  if (g.classList.contains('gizli')) { g.classList.remove('gizli'); history.pushState({ g: 1 }, ''); }
+  return pdfjsYukle().then(function () {
+    return window.pdfjsLib.getDocument({ data: u8.slice(), isEvalSupported: false,
+      cMapUrl: PDFJS + '../cmaps/', cMapPacked: true, standardFontDataUrl: PDFJS + '../standard_fonts/' }).promise;
+  }).then(function (pdf) {
+    if (g.classList.contains('gizli')) { pdf.destroy(); return; }
+    G.pdf = pdf; $('#g-alt').textContent = pdf.numPages + ' sayfa';
+    return pdf.getPage(1).then(function (s) { G.oran = s.getViewport({ scale: 1 }); sayfalariKur(); });
+  }).catch(function (e) {
+    var gv = $('#g-govde'); if (gv) gv.innerHTML = '<div class="hata" style="padding:16px">' + esc(e.message || 'PDF açılamadı') +
+      '</div><button class="btn devami" id="g-paylas2">Telefonda başka uygulamayla aç</button>';
+  });
+}
+function sayfalariKur() {
+  var gv = $('#g-govde'); if (!gv || !G.pdf) return;
+  if (G.gozcu) G.gozcu.disconnect();
+  var gen = Math.max(200, gv.clientWidth - 16) * G.zum;
+  gv.innerHTML = '';
+  G.gozcu = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { G.gozcu.unobserve(e.target); sayfaCiz(e.target); } });
+  }, { root: gv, rootMargin: '600px 0px' });
+  for (var i = 1; i <= G.pdf.numPages; i++) {
+    var d = document.createElement('div');
+    d.className = 'g-sayfa'; d.dataset.no = i;
+    d.style.width = gen + 'px'; d.style.height = Math.round(gen * G.oran.height / G.oran.width) + 'px';
+    gv.appendChild(d); G.gozcu.observe(d);
+  }
+}
+function sayfaCiz(d) {
+  var pdf = G.pdf, zum = G.zum; if (!pdf) return;
+  pdf.getPage(+d.dataset.no).then(function (s) {
+    if (pdf !== G.pdf || zum !== G.zum) return;
+    var v1 = s.getViewport({ scale: 1 }), gen = parseFloat(d.style.width);
+    d.style.height = Math.round(gen * v1.height / v1.width) + 'px';
+    var dpr = Math.min(window.devicePixelRatio || 1, 3), vp = s.getViewport({ scale: gen / v1.width * dpr });
+    var c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+    d.innerHTML = ''; d.appendChild(c);
+    return s.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+  }).catch(function () {});
+}
+function pdfZum(k) {
+  var z = [1, 1.5, 2, 3], i = z.indexOf(G.zum) + k; if (i < 0 || i >= z.length || !G.pdf) return;
+  var gv = $('#g-govde'), oy = gv.scrollTop / (gv.scrollHeight || 1), ox = (gv.scrollLeft + gv.clientWidth / 2) / (gv.scrollWidth || 1);
+  G.zum = z[i]; sayfalariKur();
+  gv.scrollTop = oy * gv.scrollHeight; gv.scrollLeft = ox * gv.scrollWidth - gv.clientWidth / 2;
+}
+function pdfKapat() {
+  var g = $('#gorunum'); g.classList.add('gizli'); g.innerHTML = '';
+  if (G.gozcu) G.gozcu.disconnect();
+  if (G.pdf) G.pdf.destroy();
+  G.pdf = null; G.u8 = null;
+}
 // ------------------------------------------------------------------ olaylar
 document.addEventListener('click', function (e) {
-  var t = e.target.closest('button, [data-kontrol], [data-karne], [data-rapor], [data-bfirma]'); if (!t) return;
-  if (t.dataset.bfirma) { belgeFirmaSayfa(t.dataset.bfirma); return; }
+  var t = e.target.closest('button, [data-kontrol], [data-berat]'); if (!t) return;
+  if (t.id === 'g-kapat') { history.back(); return; }
+  if (t.id === 'g-buyut') { pdfZum(1); return; }
+  if (t.id === 'g-kucult') { pdfZum(-1); return; }
+  if (t.id === 'g-paylas' || t.id === 'g-paylas2') { if (G.u8) dosyaPaylas(G.ad, 'pdf', G.u8); return; }
+  if (t.dataset.berat) { beratSayfa(t.dataset.berat); return; }
   if (t.classList.contains('sek')) { D.sekme = t.dataset.s; localStorage.setItem('cep_sekme', D.sekme); ciz.odak = false; ciz(); return; }
   if (t.id === 'yenile') { guncelle(true); return; }
   if (t.id === 'g-btn') { giris(); return; }
   if (t.id === 'cikis') { if (confirm('Bu telefondan çıkış yapılsın mı?')) cikis(); return; }
-  if (t.id === 'devami') { D.akSay += 100; ciz(); return; }
-  if (t.id === 'rp-paylas') { metinPaylas(raporSayfa.metin || ''); return; }
   if (t.id === 'l-onay') { lisansOnayla(t); return; }
-  if (t.dataset.cip) { D[t.dataset.cip] = t.dataset.v; if (t.dataset.cip === 'akSuz') D.akSay = 60; ciz.odak = false; ciz(); return; }
+  if (t.dataset.cip) { D[t.dataset.cip] = t.dataset.v; ciz.odak = false; ciz(); return; }
   if (t.dataset.belge) { belgeAc(t); return; }
   if (t.dataset.kontrol) { kontrolSayfa(t.dataset.kontrol); return; }
-  if (t.dataset.karne) { karneSayfa(t.dataset.karne, t.dataset.vkn); return; }
-  if (t.dataset.rapor) { raporSayfa(t.dataset.rapor); return; }
   if (t.dataset.onay) { onaySayfa(t.dataset.onay); return; }
   if (t.dataset.red) { talepReddet(t.dataset.red); return; }
+  if (t.dataset.yetki) { yetkiDegistir(t); return; }
 });
 document.addEventListener('change', function (e) {
   if (e.target.id === 'l-sure') $('#l-tarih').classList.toggle('gizli', e.target.value !== 'tarih');
@@ -635,7 +622,7 @@ document.addEventListener('change', function (e) {
 $('#perde').addEventListener('click', function () { history.back(); });
 document.addEventListener('input', function (e) {
   var a = e.target.dataset && e.target.dataset.ara; if (!a) return;
-  D[a] = e.target.value; if (a === 'akAra') D.akSay = 60;
+  D[a] = e.target.value;
   ciz.odak = true; clearTimeout(ciz.t); ciz.t = setTimeout(ciz, 150);
 });
 $('#g-sifre').addEventListener('keydown', function (e) { if (e.key === 'Enter') giris(); });
