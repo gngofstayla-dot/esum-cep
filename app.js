@@ -11,7 +11,7 @@ var D = {
   sekme: SEKMELER[localStorage.getItem('cep_sekme')] ? localStorage.getItem('cep_sekme') : 'kdv',
   ozet: oku('cep_ozet'), ed: oku('cep_ed'), kon: oku('cep_kon'), bel: oku('cep_bel'),
   yil: String(new Date().getFullYear()), yukleniyor: 0,
-  kSuz: 'sorunlu', kAra: '', kDonem: localStorage.getItem('cep_kdonem') || '', eSuz: 'hepsi', eAra: '',
+  kSuz: 'sorunlu', kAra: '', kDonemler: oku('cep_kdonemler') || [], kDonemBos: false, eSuz: 'hepsi', eAra: '',
   detay: {}
 };
 
@@ -201,11 +201,13 @@ function araKutu(alan, yer) { return '<input id="ara" data-ara="' + alan + '" pl
 function ekranKontrol() {
   if (!D.kon) return veriYok();
   var tum = kontrolKayitlari().filter(function (k) { return k.tur === 'kdv'; }), q = trK(D.kAra);
-  // Donem secimi: varsayilan en son donem; secilen donem telefonda hatirlanir
+  // Donem secimi: tik gibi coklu secim; secilen donemler alt alta. Varsayilan son donem; secim telefonda hatirlanir
   var dSay = {}; tum.forEach(function (k) { dSay[k.donem] = (dSay[k.donem] || 0) + 1; });
   var donemler = Object.keys(dSay).sort().reverse();
-  if (!D.kDonem || !dSay[D.kDonem]) D.kDonem = donemler[0] || '';
-  var hepsi = tum.filter(function (k) { return k.donem === D.kDonem; });
+  var sec = (D.kDonemler || []).filter(function (d) { return dSay[d]; });
+  if (!sec.length && !D.kDonemBos) sec = donemler.slice(0, 1);
+  D.kDonemler = sec;
+  var hepsi = tum.filter(function (k) { return sec.indexOf(k.donem) >= 0; });
   var say = { sorunlu: 0, bekleyen: 0, kdv: 0, gecici: 0 };
   hepsi.forEach(function (k) {
     if (k.renk !== 'yesil') say.sorunlu++;
@@ -219,16 +221,38 @@ function ekranKontrol() {
     if (D.kSuz === 'kdv' || D.kSuz === 'gecici') return k.tur === D.kSuz;
     return true;
   });
-  var renkSay = { kirmizi: 0, amber: 0, yesil: 0 }; hepsi.forEach(function (k) { renkSay[k.renk]++; });
-  var h = '<div class="arac">' +
-    cipler('kDonem', donemler.map(function (d) { return [d, donemAd(d), dSay[d]]; })) +
+  var hepsiSecili = sec.length === donemler.length && donemler.length > 0;
+  var h = '<div class="arac"><div class="cipler">' +
+    '<button class="cip tik' + (hepsiSecili ? ' secili' : '') + '" data-dtik="*"><span class="kutu">' + (hepsiSecili ? '✓' : '') + '</span>Tümü</button>' +
+    donemler.map(function (d) {
+      var s = sec.indexOf(d) >= 0;
+      return '<button class="cip tik' + (s ? ' secili' : '') + '" data-dtik="' + esc(d) + '"><span class="kutu">' + (s ? '✓' : '') + '</span>' +
+        esc(donemAd(d)) + ' <b>' + dSay[d] + '</b></button>';
+    }).join('') + '</div>' +
     araKutu('kAra', 'Firma ara') +
     cipler('kSuz', [['sorunlu', 'Sorunlu', say.sorunlu], ['bekleyen', 'Onay bekleyen', say.bekleyen], ['hepsi', 'Tümü', hepsi.length]]) + '</div>';
-  h += '<div class="donem-baslik"><b>' + esc(donemAd(D.kDonem)) + '</b><span>' +
-    '<i class="kirmizi-y">✖ ' + renkSay.kirmizi + '</i>  <i class="amber-y">! ' + renkSay.amber + '</i>  <i class="yesil-y">✔ ' + renkSay.yesil + '</i></span></div>';
-  if (!liste.length) return h + '<div class="bos">' + (D.kSuz === 'sorunlu' ? '✔ Bu dönemde sorunlu kontrol yok.' : 'Kayıt yok.') + '</div>';
-  var oncelik = { kirmizi: 0, amber: 1, yesil: 2 };       // once sorunlu, sonra uyari, sonra temiz
-  return h + liste.sort(function (a, b) { return (oncelik[a.renk] - oncelik[b.renk]) || a.firma.localeCompare(b.firma, 'tr'); }).map(kdvKart).join('');
+  if (!sec.length) return h + '<div class="bos">Yukarıdan dönem işaretleyin.</div>';
+  var oncelik = { kirmizi: 0, amber: 1, yesil: 2 };       // her donemde once sorunlu, sonra uyari, sonra temiz
+  sec.slice().sort().reverse().forEach(function (d) {
+    var dh = hepsi.filter(function (k) { return k.donem === d; }), rs = { kirmizi: 0, amber: 0, yesil: 0 };
+    dh.forEach(function (k) { rs[k.renk]++; });
+    var dl = liste.filter(function (k) { return k.donem === d; })
+      .sort(function (a, b) { return (oncelik[a.renk] - oncelik[b.renk]) || a.firma.localeCompare(b.firma, 'tr'); });
+    h += '<div class="donem-baslik"><b>' + esc(donemAd(d)) + '</b><span>' +
+      '<i class="kirmizi-y">✖ ' + rs.kirmizi + '</i>  <i class="amber-y">! ' + rs.amber + '</i>  <i class="yesil-y">✔ ' + rs.yesil + '</i></span></div>' +
+      (dl.length ? dl.map(kdvKart).join('') : '<div class="bos" style="padding:10px">' + (D.kSuz === 'sorunlu' ? '✔ Bu dönemde sorunlu kontrol yok.' : 'Kayıt yok.') + '</div>');
+  });
+  return h;
+}
+function donemTik(v) {
+  var tum = {}; kontrolKayitlari().forEach(function (k) { if (k.tur === 'kdv') tum[k.donem] = 1; });
+  var hepsi = Object.keys(tum), sec = (D.kDonemler || []).slice();
+  if (v === '*') sec = sec.length === hepsi.length ? [] : hepsi;
+  else if (sec.indexOf(v) >= 0) sec.splice(sec.indexOf(v), 1);
+  else sec.push(v);
+  D.kDonemler = sec; D.kDonemBos = !sec.length;
+  localStorage.setItem('cep_kdonemler', JSON.stringify(sec));
+  ciz.odak = false; ciz();
 }
 function kdvKart(k) {
   var r = k.r, fark = sayi(r[16]), onay = k.kontrol && k.kontrol !== 'Bekliyor';
@@ -649,9 +673,9 @@ document.addEventListener('click', function (e) {
   if (t.id === 'g-btn') { giris(); return; }
   if (t.id === 'cikis') { if (confirm('Bu telefondan çıkış yapılsın mı?')) cikis(); return; }
   if (t.id === 'l-onay') { lisansOnayla(t); return; }
+  if (t.dataset.dtik) { donemTik(t.dataset.dtik); return; }
   if (t.dataset.cip) {
     D[t.dataset.cip] = t.dataset.v; ciz.odak = false;
-    if (t.dataset.cip === 'kDonem') { localStorage.setItem('cep_kdonem', t.dataset.v); $('#icerik').scrollTop = 0; }
     ciz(); return;
   }
   if (t.dataset.belge) { belgeAc(t); return; }
