@@ -170,3 +170,28 @@ select { appearance: none; }
 .ay.dolu { outline: 1px solid rgba(255,255,255,.25); }
 .ay-satir { display: flex; align-items: center; gap: 8px; margin: 14px 2px 4px; }
 .ay-satir h3 { margin: 0; font-size: 15px; flex: 1; }
+/* v4: KDV kart gorunumu */
+.donem-baslik { display: flex; align-items: baseline; justify-content: space-between; margin: 14px 4px 8px; }
+.donem-baslik b { font-size: 17px; } .donem-baslik span { font-size: 12px; color: var(--soluk); }
+.kkart { background: var(--kart); border: 1px solid var(--cizgi); border-left: 5px solid var(--cizgi); border-radius: 16px;
+  padding: 12px 14px; margin-bottom: 10px; cursor: pointer; }
+.kkart:active { background: var(--kart2); }
+.kkart.yesil { border-left-color: var(--yesil); } .kkart.amber { border-left-color: var(--amber); } .kkart.kirmizi { border-left-color: var(--kirmizi); }
+.kk-ust { display: flex; align-items: center; gap: 10px; }
+.kk-simge { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 800; flex: none; background: var(--kart2); }
+.kkart.yesil .kk-simge { background: #0f3d2e; color: #6ee7b7; } .kkart.amber .kk-simge { background: #3a2c08; color: #fcd34d; }
+.kkart.kirmizi .kk-simge { background: #3f1420; color: #fda4af; }
+.kk-ad { flex: 1; min-width: 0; font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kk-ok { color: var(--soluk); font-size: 22px; }
+.kk-orta { display: flex; align-items: flex-end; justify-content: space-between; margin: 10px 0 6px; }
+.kk-orta small { display: block; font-size: 11px; color: var(--soluk); }
+.kk-orta b { font-size: 24px; letter-spacing: -.3px; }
+.kk-sag { text-align: right; } .kk-sag span { font-size: 13px; }
+.kk-alt { font-size: 12px; display: flex; flex-wrap: wrap; gap: 2px 4px; align-items: center; }
+.kk-kisi { margin-left: auto; color: var(--soluk); }
+.kk-pdf { display: flex; gap: 8px; margin-top: 10px; }
+.kpdf { flex: 1; background: #1e3a8a; color: #dbeafe; border: 0; border-radius: 12px; padding: 11px 8px; font-size: 14px; font-weight: 600; }
+.kpdf:active { background: #1d4ed8; } .kpdf:disabled { opacity: .7; }
+.kpdf .ac { color: inherit; font-size: 14px; }
+.bos-pdf { font-size: 12px; color: var(--soluk); background: var(--kart2); border-radius: 10px; padding: 8px 10px; }

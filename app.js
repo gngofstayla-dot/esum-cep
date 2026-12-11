@@ -214,15 +214,38 @@ function ekranKontrol() {
     if (D.kSuz === 'kdv' || D.kSuz === 'gecici') return k.tur === D.kSuz;
     return true;
   });
-  var kr = hepsi.filter(function (k) { return k.renk === 'kirmizi'; }).length, am = hepsi.filter(function (k) { return k.renk === 'amber'; }).length;
-  var h = '<div class="izgara3">' +
-    '<div class="sayac kirmizi"><b>' + kr + '</b><small>Kritik / hata</small></div>' +
-    '<div class="sayac amber"><b>' + am + '</b><small>Uyarı</small></div>' +
-    '<div class="sayac yesil"><b>' + (hepsi.length - kr - am) + '</b><small>Temiz</small></div></div>';
-  h += '<div class="arac">' + araKutu('kAra', 'Firma, dönem ya da hazırlayan ara') +
+  var h = '<div class="arac">' + araKutu('kAra', 'Firma ara') +
     cipler('kSuz', [['sorunlu', 'Sorunlu', say.sorunlu], ['bekleyen', 'Onay bekleyen', say.bekleyen], ['hepsi', 'Tümü', hepsi.length]]) + '</div>';
   if (!liste.length) return h + '<div class="bos">' + (D.kSuz === 'sorunlu' ? '✔ Sorunlu kontrol yok.' : 'Kayıt yok.') + '</div>';
-  return h + '<div class="kart liste">' + liste.map(kontrolSatir).join('') + '</div>';
+  // donem donem (yeniden eskiye); her donemde once kirmizi, sonra amber, sonra temiz
+  var oncelik = { kirmizi: 0, amber: 1, yesil: 2 }, gr = {};
+  liste.forEach(function (k) { (gr[k.donem] = gr[k.donem] || []).push(k); });
+  Object.keys(gr).sort().reverse().forEach(function (d) {
+    var l = gr[d].sort(function (a, b) { return (oncelik[a.renk] - oncelik[b.renk]) || a.firma.localeCompare(b.firma, 'tr'); });
+    h += '<div class="donem-baslik"><b>' + esc(donemAd(d)) + '</b><span>' + l.length + ' firma</span></div>' + l.map(kdvKart).join('');
+  });
+  return h;
+}
+function kdvKart(k) {
+  var r = k.r, fark = sayi(r[16]), onay = k.kontrol && k.kontrol !== 'Bekliyor';
+  var simge = { kirmizi: '✖', amber: '!', yesil: '✔' }[k.renk];
+  var alt = [];
+  if (+r[18]) alt.push('<span class="kirmizi-y">' + r[18] + ' kritik</span>');
+  if (+r[17]) alt.push('<span class="amber-y">' + r[17] + ' sorun</span>');
+  alt.push(onay ? '<span class="mavi-y">✔ ' + esc(k.kontrol) + '</span>' : '<span class="soluk">Onay bekliyor</span>');
+  var pdf = kdvBelgeleri(k).filter(function (b) { return /\.pdf$/i.test(b.ad); });
+  var dug = pdf.map(function (b) {
+    var ad = /alış/i.test(b.ad) ? 'Alış PDF' : /satış/i.test(b.ad) ? 'Satış PDF' : 'PDF';
+    return '<button class="kpdf" data-belge="' + esc(b.id) + '" data-kaynak="arsiv" data-ad="' + esc(b.ad) + '" data-baslik="' + esc(k.firma + ' • ' + donemAd(k.donem)) + '">' +
+      '<span class="ac">📄 ' + ad + '</span></button>';
+  }).join('');
+  return '<div class="kkart ' + k.renk + '" data-kontrol="' + esc(k.anahtar) + '">' +
+    '<div class="kk-ust"><span class="kk-simge">' + simge + '</span><div class="kk-ad">' + esc(k.firma) + '</div><span class="kk-ok">›</span></div>' +
+    '<div class="kk-orta"><div><small>KDV farkı</small><b class="' + (fark ? 'kirmizi-y' : 'yesil-y') + '">' + para(r[16] || 0) + ' ₺</b></div>' +
+    '<div class="kk-sag"><small>Satış / Alış</small><span>' + esc(r[8] || 0) + ' / ' + esc(r[11] || 0) + ' fatura</span></div></div>' +
+    '<div class="kk-alt">' + alt.join(' • ') + '<span class="kk-kisi">' + esc(k.kisi) + ' • ' + esc(once(k.zaman)) + '</span></div>' +
+    (dug ? '<div class="kk-pdf">' + dug + '</div>' : '<div class="kk-pdf bos-pdf">PDF yok — kontrol PDF işaretli yeniden çalıştırılmalı</div>') +
+    '</div>';
 }
 function kontrolSatir(k) {
   var r = k.r, ek = '';
