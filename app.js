@@ -11,7 +11,7 @@ var D = {
   sekme: SEKMELER[localStorage.getItem('cep_sekme')] ? localStorage.getItem('cep_sekme') : 'kdv',
   ozet: oku('cep_ozet'), ed: oku('cep_ed'), kon: oku('cep_kon'), bel: oku('cep_bel'),
   yil: String(new Date().getFullYear()), yukleniyor: 0,
-  kSuz: 'sorunlu', kAra: '', eSuz: 'hepsi', eAra: '',
+  kSuz: 'sorunlu', kAra: '', kDonem: localStorage.getItem('cep_kdonem') || '', eSuz: 'hepsi', eAra: '',
   detay: {}
 };
 
@@ -200,7 +200,12 @@ function araKutu(alan, yer) { return '<input id="ara" data-ara="' + alan + '" pl
 // ---- KONTROL
 function ekranKontrol() {
   if (!D.kon) return veriYok();
-  var hepsi = kontrolKayitlari().filter(function (k) { return k.tur === 'kdv'; }), q = trK(D.kAra);
+  var tum = kontrolKayitlari().filter(function (k) { return k.tur === 'kdv'; }), q = trK(D.kAra);
+  // Donem secimi: varsayilan en son donem; secilen donem telefonda hatirlanir
+  var dSay = {}; tum.forEach(function (k) { dSay[k.donem] = (dSay[k.donem] || 0) + 1; });
+  var donemler = Object.keys(dSay).sort().reverse();
+  if (!D.kDonem || !dSay[D.kDonem]) D.kDonem = donemler[0] || '';
+  var hepsi = tum.filter(function (k) { return k.donem === D.kDonem; });
   var say = { sorunlu: 0, bekleyen: 0, kdv: 0, gecici: 0 };
   hepsi.forEach(function (k) {
     if (k.renk !== 'yesil') say.sorunlu++;
@@ -214,17 +219,16 @@ function ekranKontrol() {
     if (D.kSuz === 'kdv' || D.kSuz === 'gecici') return k.tur === D.kSuz;
     return true;
   });
-  var h = '<div class="arac">' + araKutu('kAra', 'Firma ara') +
+  var renkSay = { kirmizi: 0, amber: 0, yesil: 0 }; hepsi.forEach(function (k) { renkSay[k.renk]++; });
+  var h = '<div class="arac">' +
+    cipler('kDonem', donemler.map(function (d) { return [d, donemAd(d), dSay[d]]; })) +
+    araKutu('kAra', 'Firma ara') +
     cipler('kSuz', [['sorunlu', 'Sorunlu', say.sorunlu], ['bekleyen', 'Onay bekleyen', say.bekleyen], ['hepsi', 'Tümü', hepsi.length]]) + '</div>';
-  if (!liste.length) return h + '<div class="bos">' + (D.kSuz === 'sorunlu' ? '✔ Sorunlu kontrol yok.' : 'Kayıt yok.') + '</div>';
-  // donem donem (yeniden eskiye); her donemde once kirmizi, sonra amber, sonra temiz
-  var oncelik = { kirmizi: 0, amber: 1, yesil: 2 }, gr = {};
-  liste.forEach(function (k) { (gr[k.donem] = gr[k.donem] || []).push(k); });
-  Object.keys(gr).sort().reverse().forEach(function (d) {
-    var l = gr[d].sort(function (a, b) { return (oncelik[a.renk] - oncelik[b.renk]) || a.firma.localeCompare(b.firma, 'tr'); });
-    h += '<div class="donem-baslik"><b>' + esc(donemAd(d)) + '</b><span>' + l.length + ' firma</span></div>' + l.map(kdvKart).join('');
-  });
-  return h;
+  h += '<div class="donem-baslik"><b>' + esc(donemAd(D.kDonem)) + '</b><span>' +
+    '<i class="kirmizi-y">✖ ' + renkSay.kirmizi + '</i>  <i class="amber-y">! ' + renkSay.amber + '</i>  <i class="yesil-y">✔ ' + renkSay.yesil + '</i></span></div>';
+  if (!liste.length) return h + '<div class="bos">' + (D.kSuz === 'sorunlu' ? '✔ Bu dönemde sorunlu kontrol yok.' : 'Kayıt yok.') + '</div>';
+  var oncelik = { kirmizi: 0, amber: 1, yesil: 2 };       // once sorunlu, sonra uyari, sonra temiz
+  return h + liste.sort(function (a, b) { return (oncelik[a.renk] - oncelik[b.renk]) || a.firma.localeCompare(b.firma, 'tr'); }).map(kdvKart).join('');
 }
 function kdvKart(k) {
   var r = k.r, fark = sayi(r[16]), onay = k.kontrol && k.kontrol !== 'Bekliyor';
@@ -645,7 +649,11 @@ document.addEventListener('click', function (e) {
   if (t.id === 'g-btn') { giris(); return; }
   if (t.id === 'cikis') { if (confirm('Bu telefondan çıkış yapılsın mı?')) cikis(); return; }
   if (t.id === 'l-onay') { lisansOnayla(t); return; }
-  if (t.dataset.cip) { D[t.dataset.cip] = t.dataset.v; ciz.odak = false; ciz(); return; }
+  if (t.dataset.cip) {
+    D[t.dataset.cip] = t.dataset.v; ciz.odak = false;
+    if (t.dataset.cip === 'kDonem') { localStorage.setItem('cep_kdonem', t.dataset.v); $('#icerik').scrollTop = 0; }
+    ciz(); return;
+  }
   if (t.dataset.belge) { belgeAc(t); return; }
   if (t.dataset.kontrol) { kontrolSayfa(t.dataset.kontrol); return; }
   if (t.dataset.onay) { onaySayfa(t.dataset.onay); return; }
