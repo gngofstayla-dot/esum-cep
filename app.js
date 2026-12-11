@@ -231,6 +231,8 @@ function kontrolSatir(k) {
     if (+r[17]) ek += '<span class="hap amber">' + r[17] + ' sorun</span>';
     if (r[16] && sayi(r[16])) ek += '<span class="hap">KDV farkı ' + para(r[16]) + '</span>';
     ek += k.kontrol && k.kontrol !== 'Bekliyor' ? '<span class="hap mavi">' + esc(k.kontrol) + '</span>' : '<span class="hap">Onay bekliyor</span>';
+    var np = kdvBelgeleri(k).filter(function (b) { return /\.pdf$/i.test(b.ad); }).length;
+    if (np) ek += '<span class="hap mavi">📄 ' + np + ' PDF</span>';
   } else {
     if (+r[13]) ek += '<span class="hap kirmizi">' + r[13] + ' hata</span>';
     if (+r[12]) ek += '<span class="hap amber">' + r[12] + ' uyarı</span>';
@@ -253,12 +255,25 @@ function zAc(z) {               // zlib + base64 -> JSON (PC'deki ESUM'un detay 
   var st = new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate'));
   return new Response(st).text().then(function (t) { return JSON.parse(t); });
 }
+// KDV kaydinin Drive arsivindeki dosyalari: once ayni firma adi, yoksa benzer ad; PDF'ler (Alis, Satis) once
+function kdvBelgeleri(k) {
+  var l = ((D.bel && D.bel.belgeler) || []).filter(function (r) { return String(r[1]).replace(/^'/, '') === k.donem; });
+  var tam = l.filter(function (r) { return trB(r[0]).trim() === trB(k.firma).trim(); });
+  if (!tam.length) tam = l.filter(function (r) { return firmaAyni(r[0], k.firma); });
+  var sira = function (ad) { ad = trK(ad); return /alış faturaları/.test(ad) ? 0 : /satış faturaları/.test(ad) ? 1 : /\.pdf$/.test(ad) ? 2 : /kontrol_raporu/.test(ad) ? 3 : 4; };
+  return tam.map(function (r) {
+    return { kaynak: 'arsiv', firma: r[0], donem: k.donem, ad: r[2], boyut: r[3], kisi: r[4], zaman: r[5], id: r[6], tur: belgeTuru(r[2]) };
+  }).sort(function (a, b) { return sira(a.ad) - sira(b.ad) || a.ad.localeCompare(b.ad, 'tr'); });
+}
 function kontrolSayfa(anahtar) {
   var k = kontrolBul(anahtar); if (!k) return;
   var r = k.r, h = '<div class="tutamak"></div><h2>' + esc(k.firma) + '</h2>' +
     '<div class="ac soluk"><span class="etiket ' + k.tur + '">' + (k.tur === 'kdv' ? 'KDV kontrol' : 'Geçici vergi kontrol') + '</span> ' +
     esc(donemAd(k.donem)) + ' • ' + esc(k.kisi) + ' • ' + esc(once(k.zaman)) + '</div>';
   if (k.tur === 'kdv') {
+    var kb = kdvBelgeleri(k);
+    h += '<h3 class="ara-baslik">Drive’daki faturalar ve raporlar</h3>' +
+      (kb.length ? kb.map(belgeDugme).join('') : '<div class="ac soluk" style="padding:0 4px">Bu dönem için Drive’a dosya gönderilmemiş.</div>');
     h += '<div class="tablo2">' +
       '<div><small>Satış</small><b>' + esc(r[8]) + ' fatura</b><span>Matrah ' + para(r[9]) + '</span><span>KDV ' + para(r[10]) + '</span></div>' +
       '<div><small>Alış</small><b>' + esc(r[11]) + ' fatura</b><span>Matrah ' + para(r[12]) + '</span><span>KDV ' + para(r[13]) + '</span></div>' +
@@ -272,8 +287,6 @@ function kontrolSayfa(anahtar) {
   }
   if (k.ozet) h += '<div class="ozet-metin">' + esc(k.ozet).replace(/ \| /g, '<br>') + '</div>';
   h += '<div id="detay"><div class="bos" style="padding:16px">Ayrıntı yükleniyor…</div></div>';
-  var bl = tumBelgeler().filter(function (b) { return b.kaynak === 'arsiv' && b.donem === k.donem && firmaAyni(b.firma, k.firma); });
-  if (bl.length) h += '<h3 class="ara-baslik">Bu döneme ait belgeler</h3>' + bl.map(belgeDugme).join('');
   sayfaAc(h);
   var bellek = D.detay[k.tur + '|' + anahtar];
   (bellek ? Promise.resolve(bellek) : oturumlu('cep_detay', { ne: k.tur, anahtar: anahtar }).then(function (j) { return zAc(j.z); })
