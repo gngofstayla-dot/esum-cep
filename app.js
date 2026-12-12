@@ -238,19 +238,26 @@ function beratDurumu(donem, tur) {    // o ay icin berati yuklenmemis / onay bek
   return r;
 }
 function takvimKart() {
+  // Yan yana kaydirilan kucuk kutucuklar: en yakin son gun solda; renk aciliyete gore
   var l = sonGunler();
   if (!l.length) return '';
-  return '<div class="takvim"><div class="tk-baslik">📅 Yaklaşan son günler</div>' + l.map(function (x) {
-    var renk = x.kalan <= 3 ? 'kirmizi' : x.kalan <= 7 ? 'amber' : '';
-    var alt = x.donem ? AYLAR_UZUN[x.donem.getMonth()] + ' ' + x.donem.getFullYear() + ' dönemi' : '';
-    if (x.berat) {
-      var b = beratDurumu(x.donem, x.berat);
-      if (b) alt += b.eksik ? ' • <b class="kirmizi-y">' + b.eksik + ' firma eksik</b>' : ' • <span class="yesil-y">✔ hepsi yüklendi</span>';
-      if (b && b.bekleyen) alt += ' • <span class="amber-y">' + b.bekleyen + ' onay bekliyor</span>';
-    }
-    return '<div class="tk-satir' + (x.berat ? ' dokun" data-takvim="berat' : '') + '"><div class="tk-gun ' + renk + '"><b>' +
-      (x.kalan === 0 ? 'Bugün' : x.kalan) + '</b>' + (x.kalan ? '<i>gün</i>' : '') + '</div><div class="govde"><div class="ad">' + esc(x.ad) +
-      '</div><div class="ac">' + tarihKisa(x.tarih) + (alt ? ' • ' + alt : '') + '</div></div></div>';
+  var kisa = function (x) {
+    if (x.berat) return ['Berat', x.berat === 'kurum' ? 'Kurumlar' : 'Gelir vergisi'];
+    if (/^KDV/.test(x.ad)) return ['KDV', 'Beyanname'];
+    if (/^Muhtasar/.test(x.ad)) return ['Muhtasar', 'Prim hizmet'];
+    var m = /\((\d)\./.exec(x.ad); return ['Geçici vergi', (m ? m[1] + '. dönem' : '')];
+  };
+  return '<div class="takvim2">' + l.map(function (x) {
+    var renk = x.kalan <= 3 ? 'kirmizi' : x.kalan <= 7 ? 'amber' : 'sakin';
+    var k = kisa(x), b = x.berat ? beratDurumu(x.donem, x.berat) : null;
+    var gun = x.kalan === 0 ? 'BUGÜN' : x.kalan === 1 ? 'YARIN' : x.kalan + ' gün';
+    var alt = b ? (b.eksik ? '<b class="kirmizi-y">' + b.eksik + ' eksik</b>' : '<span class="yesil-y">✔ tamam</span>') +
+      (b.bekleyen ? ' <span class="amber-y">⏳' + b.bekleyen + '</span>' : '') : '';
+    return '<div class="tk2 ' + renk + (x.berat ? ' dokun" data-takvim="berat' : '') + '">' +
+      '<div class="tk2-gun">' + gun + '</div>' +
+      '<div class="tk2-ad">' + esc(k[0]) + '</div>' +
+      '<div class="tk2-alt">' + esc(k[1]) + (x.donem ? ' · ' + AYLAR_UZUN[x.donem.getMonth()].slice(0, 3) : '') + '</div>' +
+      '<div class="tk2-tarih">' + x.tarih.getDate() + ' ' + AYLAR_UZUN[x.tarih.getMonth()].slice(0, 3) + (alt ? ' · ' + alt : '') + '</div></div>';
   }).join('') + '</div>';
 }
 
