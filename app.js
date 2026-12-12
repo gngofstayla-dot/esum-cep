@@ -212,11 +212,13 @@ function sonGunler(bugun) {
   }
   aylik('KDV beyannamesi', 28);
   aylik('Muhtasar ve prim hizmet', 26);
-  // E-defter berati: ilgili ayi izleyen 3. ayin son gunu
-  for (var k = 0; k < 2; k++) {
-    var d = isGunu(new Date(bugun.getFullYear(), bugun.getMonth() + 1 + k, 0));
-    if (d >= bugun) { l.push({ ad: 'E-defter beratı', donem: new Date(d.getFullYear(), d.getMonth() - 3, 1), tarih: d, berat: true }); break; }
-  }
+  // E-defter berati: ilgili ayi izleyen 3. ayin 10'u (gelir vergisi, TCKN) / 14'u (kurumlar, VKN)
+  [['gelir', 'gelir vergisi', 10], ['kurum', 'kurumlar', 14]].forEach(function (t) {
+    for (var k = 0; k < 2; k++) {
+      var d = isGunu(new Date(bugun.getFullYear(), bugun.getMonth() + k, t[2]));
+      if (d >= bugun) { l.push({ ad: 'E-defter beratı (' + t[1] + ')', donem: new Date(bugun.getFullYear(), bugun.getMonth() + k - 3, 1), tarih: d, berat: t[0] }); return; }
+    }
+  });
   // Gecici vergi: 1-3. donem, donemi izleyen 2. ayin 17'si; 30 gun kala gosterilir
   [[0, 4, 17], [1, 7, 17], [2, 10, 17]].forEach(function (g) {
     var d = isGunu(new Date(bugun.getFullYear(), g[1], g[2])), fark = (d - bugun) / 864e5;
@@ -225,10 +227,14 @@ function sonGunler(bugun) {
   l.forEach(function (x) { x.kalan = Math.round((x.tarih - bugun) / 864e5); });
   return l.sort(function (a, b) { return a.tarih - b.tarih; });
 }
-function beratDurumu(donem) {         // o ay icin berati yuklenmemis / onay bekleyen firma sayisi
+function mukellef(f) { return String(f.v || '').replace(/\D/g, '').length === 11 ? 'gelir' : 'kurum'; }  // TCKN = sahis
+function beratDurumu(donem, tur) {    // o ay icin berati yuklenmemis / onay bekleyen firma sayisi (mukellef turune gore)
   if (!D.ed || !D.ed.firmalar || +D.ed.yil !== donem.getFullYear()) return null;
   var ay = donem.getMonth() + 1, r = { eksik: 0, bekleyen: 0 };
-  D.ed.firmalar.forEach(function (f) { var m = f.m[ay]; if (!m || !m.s) r.eksik++; else if (m.s === 1) r.bekleyen++; });
+  D.ed.firmalar.forEach(function (f) {
+    if (tur && mukellef(f) !== tur) return;
+    var m = f.m[ay]; if (!m || !m.s) r.eksik++; else if (m.s === 1) r.bekleyen++;
+  });
   return r;
 }
 function takvimKart() {
@@ -238,7 +244,7 @@ function takvimKart() {
     var renk = x.kalan <= 3 ? 'kirmizi' : x.kalan <= 7 ? 'amber' : '';
     var alt = x.donem ? AYLAR_UZUN[x.donem.getMonth()] + ' ' + x.donem.getFullYear() + ' dönemi' : '';
     if (x.berat) {
-      var b = beratDurumu(x.donem);
+      var b = beratDurumu(x.donem, x.berat);
       if (b) alt += b.eksik ? ' • <b class="kirmizi-y">' + b.eksik + ' firma eksik</b>' : ' • <span class="yesil-y">✔ hepsi yüklendi</span>';
       if (b && b.bekleyen) alt += ' • <span class="amber-y">' + b.bekleyen + ' onay bekliyor</span>';
     }
