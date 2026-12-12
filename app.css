@@ -217,3 +217,12 @@ select { appearance: none; }
 .agac-ay .ok { color: var(--soluk); font-size: 20px; transition: transform .15s; }
 .agac-ay .ok.acik { transform: rotate(90deg); }
 .agac-ic { padding: 8px 0 4px 10px; border-left: 2px solid var(--cizgi); margin-left: 10px; }
+/* v8: son gun takvimi */
+.takvim { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 14px; padding: 10px 12px 4px; margin: 0 0 10px; }
+.tk-baslik { font-size: 13px; color: var(--soluk); font-weight: 700; margin-bottom: 6px; }
+.tk-satir { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px solid var(--cizgi); }
+.tk-satir:first-of-type { border-top: 0; }
+.tk-gun { min-width: 46px; text-align: center; border-radius: 10px; padding: 4px 2px; background: var(--kart2); }
+.tk-gun b { display: block; font-size: 18px; line-height: 1.1; } .tk-gun i { font-style: normal; font-size: 10px; color: var(--soluk); }
+.tk-gun.kirmizi { background: rgba(248,113,113,.18); color: #f87171; } .tk-gun.amber { background: rgba(251,191,36,.16); color: #fbbf24; }
+.tk-satir .ad { font-weight: 600; font-size: 14px; } .tk-satir .ac { font-size: 12px; color: var(--soluk); }

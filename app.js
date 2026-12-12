@@ -197,6 +197,57 @@ function cipler(alan, liste) {
 }
 function araKutu(alan, yer) { return '<input id="ara" data-ara="' + alan + '" placeholder="' + yer + '" value="' + esc(D[alan]) + '">'; }
 
+// ---- SON GUN TAKVIMI (KDV ekraninin ustunde). Hafta sonuna denk gelen son gun pazartesiye kayar;
+// resmi tatiller hesaba katilmaz.
+function isGunu(d) { while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1); return d; }
+function tarihKisa(d) { return ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear(); }
+function sonGunler(bugun) {
+  bugun = bugun || new Date(); bugun.setHours(0, 0, 0, 0);
+  var l = [];
+  function aylik(ad, gun) {           // donemi izleyen ayin <gun>'u
+    for (var k = 0; k < 2; k++) {
+      var d = isGunu(new Date(bugun.getFullYear(), bugun.getMonth() + k, gun));
+      if (d >= bugun) { var p = new Date(d.getFullYear(), d.getMonth() - 1, 1); l.push({ ad: ad, donem: p, tarih: d }); return; }
+    }
+  }
+  aylik('KDV beyannamesi', 28);
+  aylik('Muhtasar ve prim hizmet', 26);
+  // E-defter berati: ilgili ayi izleyen 3. ayin son gunu
+  for (var k = 0; k < 2; k++) {
+    var d = isGunu(new Date(bugun.getFullYear(), bugun.getMonth() + 1 + k, 0));
+    if (d >= bugun) { l.push({ ad: 'E-defter beratı', donem: new Date(d.getFullYear(), d.getMonth() - 3, 1), tarih: d, berat: true }); break; }
+  }
+  // Gecici vergi: 1-3. donem, donemi izleyen 2. ayin 17'si; 30 gun kala gosterilir
+  [[0, 4, 17], [1, 7, 17], [2, 10, 17]].forEach(function (g) {
+    var d = isGunu(new Date(bugun.getFullYear(), g[1], g[2])), fark = (d - bugun) / 864e5;
+    if (fark >= 0 && fark <= 30) l.push({ ad: 'Geçici vergi (' + (g[0] + 1) + '. dönem)', tarih: d });
+  });
+  l.forEach(function (x) { x.kalan = Math.round((x.tarih - bugun) / 864e5); });
+  return l.sort(function (a, b) { return a.tarih - b.tarih; });
+}
+function beratDurumu(donem) {         // o ay icin berati yuklenmemis / onay bekleyen firma sayisi
+  if (!D.ed || !D.ed.firmalar || +D.ed.yil !== donem.getFullYear()) return null;
+  var ay = donem.getMonth() + 1, r = { eksik: 0, bekleyen: 0 };
+  D.ed.firmalar.forEach(function (f) { var m = f.m[ay]; if (!m || !m.s) r.eksik++; else if (m.s === 1) r.bekleyen++; });
+  return r;
+}
+function takvimKart() {
+  var l = sonGunler();
+  if (!l.length) return '';
+  return '<div class="takvim"><div class="tk-baslik">📅 Yaklaşan son günler</div>' + l.map(function (x) {
+    var renk = x.kalan <= 3 ? 'kirmizi' : x.kalan <= 7 ? 'amber' : '';
+    var alt = x.donem ? AYLAR_UZUN[x.donem.getMonth()] + ' ' + x.donem.getFullYear() + ' dönemi' : '';
+    if (x.berat) {
+      var b = beratDurumu(x.donem);
+      if (b) alt += b.eksik ? ' • <b class="kirmizi-y">' + b.eksik + ' firma eksik</b>' : ' • <span class="yesil-y">✔ hepsi yüklendi</span>';
+      if (b && b.bekleyen) alt += ' • <span class="amber-y">' + b.bekleyen + ' onay bekliyor</span>';
+    }
+    return '<div class="tk-satir' + (x.berat ? ' dokun" data-takvim="berat' : '') + '"><div class="tk-gun ' + renk + '"><b>' +
+      (x.kalan === 0 ? 'Bugün' : x.kalan) + '</b>' + (x.kalan ? '<i>gün</i>' : '') + '</div><div class="govde"><div class="ad">' + esc(x.ad) +
+      '</div><div class="ac">' + tarihKisa(x.tarih) + (alt ? ' • ' + alt : '') + '</div></div></div>';
+  }).join('') + '</div>';
+}
+
 // ---- KONTROL
 function ekranKontrol() {
   if (!D.kon) return veriYok();
@@ -227,7 +278,7 @@ function ekranKontrol() {
     if (D.kSuz === 'bekleyen') return !k.kontrol || k.kontrol === 'Bekliyor';
     return true;
   };
-  var h = '<div class="arac">' + araKutu('kAra', 'Firma ara') +
+  var h = takvimKart() + '<div class="arac">' + araKutu('kAra', 'Firma ara') +
     cipler('kSuz', [['sorunlu', 'Sorunlu', say.sorunlu], ['bekleyen', 'Onay bekleyen', say.bekleyen], ['hepsi', 'Tümü', gorunen.length]]) + '</div>';
   var oncelik = { kirmizi: 0, amber: 1, yesil: 2 };       // her ayda once sorunlu, sonra uyari, sonra temiz
   var yillar = {}; donemler.forEach(function (d) { (yillar[d.slice(0, 4)] = yillar[d.slice(0, 4)] || []).push(d); });
@@ -667,7 +718,7 @@ function pdfKapat() {
 }
 // ------------------------------------------------------------------ olaylar
 document.addEventListener('click', function (e) {
-  var t = e.target.closest('button, [data-kontrol], [data-berat]'); if (!t) return;
+  var t = e.target.closest('button, [data-kontrol], [data-berat], [data-takvim]'); if (!t) return;
   if (t.id === 'g-kapat') { history.back(); return; }
   if (t.id === 'g-buyut') { pdfZum(1); return; }
   if (t.id === 'g-kucult') { pdfZum(-1); return; }
@@ -678,6 +729,7 @@ document.addEventListener('click', function (e) {
   if (t.id === 'g-btn') { giris(); return; }
   if (t.id === 'cikis') { if (confirm('Bu telefondan çıkış yapılsın mı?')) cikis(); return; }
   if (t.id === 'l-onay') { lisansOnayla(t); return; }
+  if (t.dataset.takvim === 'berat') { D.sekme = 'berat'; D.eSuz = 'hepsi'; localStorage.setItem('cep_sekme', 'berat'); ciz.odak = false; ciz(); return; }
   if (t.dataset.yil) { agacAc('yil', t.dataset.yil); return; }
   if (t.dataset.ay) { agacAc('ay', t.dataset.ay); return; }
   if (t.dataset.cip) {
