@@ -498,14 +498,23 @@ function ekranBulten() {
     if (D.bSuz === 'aktif') return r[8] && !r[10];
     return true;
   });
-  var h = '<div class="arac">' + araKutu('bAra', 'Bültende ara') +
-    cipler('bSuz', [['bugun', 'Bugün', say.bugun], ['aktif', '★ Aktif', say.aktif], ['hepsi', 'Son 45 gün', say.hepsi]]) + '</div>';
-  if (D.bul.son) h += '<div class="ac soluk" style="padding:0 4px 8px">Son tarama: ' + esc(String(D.bul.son).split(' • ')[0]) + '</div>';
-  if (!g.length) return h + '<div class="bos">' + (D.bSuz === 'bugun' ? 'Bugün ofisi ilgilendiren yeni madde yok.' : D.bSuz === 'aktif' ? '✔ Yapılacak iş kalmadı.' : 'Madde yok.') + '</div>';
+  say.tamam = l.filter(function (r) { return r[10]; }).length;
+  function kutu(k, ik, ad, n, cls) {
+    return '<button class="bs-kutu ' + cls + (D.bSuz === k ? ' secili' : '') + '" data-cip="bSuz" data-v="' + k + '">' +
+      '<span class="bs-n">' + n + '</span><span class="bs-ad">' + ik + ' ' + ad + '</span></button>';
+  }
+  var h = '<div class="bs-serit">' + kutu('bugun', '🗞', 'Bugün', say.bugun, 'b') + kutu('aktif', '★', 'Yapılacak', say.aktif, 'y') +
+    kutu('hepsi', '🗂', 'Son 45 gün', say.hepsi, 'h') + '</div>' +
+    '<div class="bs-ara">' + araKutu('bAra', 'Bültende ara (KDV, SGK, e-Fatura…)') + '</div>';
+  if (D.bul.son) h += '<div class="bs-tarama">🔄 Son tarama ' + esc(String(D.bul.son).split(' • ')[0]) + ' • Resmî Gazete, GİB, SGK</div>';
+  if (!g.length) return h + '<div class="bs-bos"><div class="bs-bos-ik">' + (D.bSuz === 'aktif' ? '✅' : '☕') + '</div>' +
+    (D.bSuz === 'bugun' ? 'Bugün ofisi ilgilendiren yeni madde yok.' : D.bSuz === 'aktif' ? 'Yapılacak iş kalmadı.' : 'Madde yok.') + '</div>';
   var son = '';
+  g.sort(function (a, b) { return (a[10] ? 1 : 0) - (b[10] ? 1 : 0); });       // tamamlananlar gunun sonunda (sira tarihe gore korunur)
+  g.sort(function (a, b) { return (tarih(String(b[1]).replace(/^'/, '')) || 0) - (tarih(String(a[1]).replace(/^'/, '')) || 0); });
   g.forEach(function (r) {
     var t = String(r[1]).replace(/^'/, '');
-    if (t !== son) { son = t; h += '<div class="bgun">' + esc(gunAdi(t)) + '</div>'; }
+    if (t !== son) { son = t; h += '<div class="bgun"><span>' + esc(gunAdi(t)) + '</span></div>'; }
     h += bultenMadde(r);
   });
   return h;
@@ -520,22 +529,35 @@ function gunAdi(t) {
 function bultenMadde(r) {
   var yap = !!r[8], tam = !!r[10];
   var et = String(r[6] || '').split(/,\s*/).filter(function (e) { return e && e !== r[2]; }).map(function (e) { return '<span class="hap">' + esc(e) + '</span>'; }).join(' ');
-  var kim = [];
-  if (yap) kim.push('★ ' + esc(String(r[9]).split(' • ')[0]));
-  if (tam) kim.push('✔ ' + esc(String(r[11]).split(' • ')[0]));
-  return '<div class="bmadde' + (tam ? ' tamam' : yap ? ' yapilacak' : '') + '">' +
-    '<div class="bm-ust"><span class="bkay ' + bKayCls(r[2]) + '">' + esc(r[2]) + '</span>' + et + '</div>' +
-    '<div class="bm-baslik">' + esc(r[3]) + '</div>' +
-    (r[4] && r[4] !== r[3] ? '<div class="bm-ozet">' + esc(r[4]) + '</div>' : '') +
-    (r[12] ? '<div class="bm-not">📝 ' + esc(r[12]) + '</div>' : '') +
-    (kim.length ? '<div class="ac soluk" style="margin-top:4px">' + kim.join(' • ') + '</div>' : '') +
+  var cls = bKayCls(r[2]), kisa = { rg: 'RG', gib: 'GİB', sgk: 'SGK' }[cls] || String(r[2]).slice(0, 3);
+  function kimSaat(s, ik) {
+    var p = String(s || '').split(' • '); var ad = p[0].replace(/\s*\((Cep|ESUM)\)$/, '');
+    var saat = (p[1] || '').replace(/^(\d\d\.\d\d)\.\d{4} (\d\d:\d\d).*$/, '$1 $2');
+    return '<span class="bm-kim ' + ik + '">' + (ik === 'y' ? '★' : '✔') + ' ' + esc(ad) + (saat ? ' <i>' + esc(saat) + '</i>' : '') + '</span>';
+  }
+  var kim = (yap ? kimSaat(r[9], 'y') : '') + (tam ? kimSaat(r[11], 't') : '');
+  var oz = r[4] && r[4] !== r[3] ? String(r[4]) : '';
+  return '<div class="bmadde ' + cls + (tam ? ' tamam' : yap ? ' yapilacak' : '') + '">' +
+    '<div class="bm-gov">' +
+      '<div class="bm-ikon ' + cls + '">' + esc(kisa) + '</div>' +
+      '<div class="bm-ic">' +
+        '<div class="bm-baslik">' + esc(r[3]) + '</div>' +
+        (et ? '<div class="bm-ust">' + et + '</div>' : '') +
+        (oz ? '<div class="bm-ozet" data-bozet="1">' + esc(oz) + '</div>' : '') +
+        (r[12] ? '<div class="bm-not">📝 ' + esc(r[12]) + '</div>' : '') +
+        (kim ? '<div class="bm-kimler">' + kim + '</div>' : '') +
+      '</div>' +
+    '</div>' +
     '<div class="bm-dug">' +
-      '<button class="bdug' + (yap ? ' acik y' : '') + '" data-bisaret="yapilacak" data-k="' + esc(r[0]) + '">★ ' + (yap ? 'Yapılacak' : 'Bizi ilgilendiriyor') + '</button>' +
-      '<button class="bdug' + (tam ? ' acik t' : '') + '" data-bisaret="tamam" data-k="' + esc(r[0]) + '">✔ Tamam</button>' +
-      '<button class="bdug" data-bisaret="not" data-k="' + esc(r[0]) + '" aria-label="Not">📝</button>' +
-      (r[5] ? '<a class="bdug" href="' + esc(r[5]) + '" target="_blank" rel="noopener">Kaynak ↗</a>' : '') +
+      '<button class="bdug' + (yap ? ' acik y' : '') + '" data-bisaret="yapilacak" data-k="' + esc(r[0]) + '"><b>★</b>' + (yap ? 'Yapılacak' : 'İlgili') + '</button>' +
+      '<button class="bdug' + (tam ? ' acik t' : '') + '" data-bisaret="tamam" data-k="' + esc(r[0]) + '"><b>✔</b>Tamam</button>' +
+      '<button class="bdug' + (r[12] ? ' acik n' : '') + '" data-bisaret="not" data-k="' + esc(r[0]) + '"><b>📝</b>Not</button>' +
+      (r[5] ? '<a class="bdug" href="' + esc(r[5]) + '" target="_blank" rel="noopener"><b>↗</b>Kaynak</a>' : '') +
     '</div></div>';
 }
+document.addEventListener('click', function (e) {     // bulten: ozete dokununca tamami acilir / kapanir
+  var oz = e.target.closest('[data-bozet]'); if (oz) oz.classList.toggle('acik');
+});
 function bultenIsaretle(btn) {
   var k = btn.dataset.k, alan = btn.dataset.bisaret;
   var r = bultenMaddeler().filter(function (x) { return x[0] === k; })[0]; if (!r) return;
