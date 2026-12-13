@@ -245,6 +245,12 @@ select { appearance: none; }
 .tk2-alt { font-size: 11.5px; color: var(--soluk); white-space: nowrap; }
 .tk2-tarih { font-size: 12px; margin-top: 5px; white-space: nowrap; }
 
+/* ---- Defter berat: firma bizden ayrildi (bizdeki son ay) */
+.ay.bitti { opacity: .28; text-decoration: line-through; }
+.bitis-y { color: var(--soluk); }
+.bitis-kutu { background: var(--kart2); border: 1px solid var(--cizgi); border-radius: 14px; padding: 12px; margin: 12px 0 14px; display: flex; flex-direction: column; gap: 8px; }
+.bitis-baslik { font-weight: 700; }
+
 /* ---- Mesleki bulten */
 .bkart .tk-baslik .sag { float: right; color: var(--mavi); }
 .bkart .tk-satir .govde { min-width: 0; flex: 1; }
