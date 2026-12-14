@@ -677,7 +677,7 @@ function beratSayfa(vkn) {
   for (var a = 12; a >= 1; a--) {
     var m = f.m[a]; if (!m && (a > son || a > bt)) continue;
     var p = (m && m.p) || [];
-    var hp = m && m.s === 2 ? '<span class="hap yesil">✔ Onaylı</span>' : m && m.s === 1 ? '<span class="hap amber">⏳ Onay bekliyor</span>' : '<span class="hap kirmizi">✖ Yok</span>';
+    var hp = m && m.s === 2 ? '<span class="hap yesil">✔ Onaylı</span>' : m && m.s === 1 && m.e ? '<span class="hap amber">⚠ ' + (m.e === 'KB' ? 'Kebir' : 'Yevmiye') + ' beratı yok</span>' : m && m.s === 1 ? '<span class="hap amber">⏳ Onay bekliyor</span>' : '<span class="hap kirmizi">✖ Yok</span>';
     h += '<div class="ay-satir"><h3>' + AYLAR_UZUN[a - 1] + '</h3>' + hp + '</div>';
     h += p.length ? p.map(function (x) {
       return belgeDugme({ kaynak: 'edefter', firma: edAdi(f), donem: D.ed.yil + '-' + ('0' + a).slice(-2), ad: x[0], boyut: x[2], id: x[1], tur: 'berat' });
