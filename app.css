@@ -308,3 +308,20 @@ select { appearance: none; }
 .bdug.acik.y { color: #fbbf24; font-weight: 700; background: rgba(245,158,11,.1); }
 .bdug.acik.t { color: #4ade80; font-weight: 700; background: rgba(34,197,94,.1); }
 .bdug.acik.n { color: var(--yazi); }
+
+/* mevzuat takibi */
+.bs-serit.dort { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.bs-serit.dort .bs-ad { font-size: 11px; }
+.bs-kutu.i .bs-n { color: #c4b5fd; }
+.bs-kutu.secili.i { background: linear-gradient(160deg, rgba(139,92,246,.28), rgba(139,92,246,.08)); border-color: #8b5cf6; }
+.izle-kutu { background: var(--kart, #111a33); border: 1px solid rgba(139,92,246,.35); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+.izle-baslik { font-weight: 700; font-size: 13px; margin-bottom: 8px; }
+.izle-baslik span { display: block; font-weight: 400; font-size: 11px; color: var(--soluk, #8b93c9); margin-top: 2px; }
+.izle-hap { display: flex; flex-wrap: wrap; gap: 6px; }
+.izle-t { display: inline-flex; align-items: center; gap: 2px; background: rgba(139,92,246,.18); color: #ddd6fe; border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 12px; }
+.izle-t button { background: none; border: 0; color: #c4b5fd; font-size: 16px; line-height: 1; padding: 0 6px; }
+.izle-ekle { background: none; border: 1px dashed #8b5cf6; color: #c4b5fd; border-radius: 999px; padding: 3px 12px; font-size: 12px; }
+.hap.izle { background: rgba(139,92,246,.22); color: #ddd6fe; }
+.bmadde.izlenen { box-shadow: inset 0 0 0 1px rgba(139,92,246,.55); }
+.bm-ikon.ism { background: rgba(249,115,22,.18); color: #fdba74; }
+.bmadde.ism::before { background: #f97316; }
