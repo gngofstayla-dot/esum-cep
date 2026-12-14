@@ -5,12 +5,12 @@
 var API = 'https://script.google.com/macros/s/AKfycbyKBlKe9EtHGAn8C7x8X6d3yeU2SH3cbSEw92y_fLYcGcwrg_AyHUHC2hse15gOQK1H/exec';
 var AYLAR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 var AYLAR_UZUN = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-var SEKMELER = { kdv: 'KDV Kontrol', bulten: 'Mesleki Bülten', mevzuat: 'Mevzuat Takibi', berat: 'Defter Berat', lisans: 'Lisans' };
+var SEKMELER = { kdv: 'KDV Kontrol', bulten: 'Bülten ve Mevzuat', berat: 'Defter Berat', lisans: 'Lisans' };
 
 var D = {
   sekme: SEKMELER[localStorage.getItem('cep_sekme')] ? localStorage.getItem('cep_sekme') : 'kdv',
   ozet: oku('cep_ozet'), ed: oku('cep_ed'), kon: oku('cep_kon'), bel: oku('cep_bel'), bul: oku('cep_bul'),
-  bSuz: 'bugun', bGorulen: oku('cep_bgorulen') || {}, mSuz: 'yeni', mKay: '', mAra: '',
+  bSuz: 'bugun', bGorulen: oku('cep_bgorulen') || {}, bKay: '',
   yil: String(new Date().getFullYear()), yukleniyor: 0,
   kSuz: 'sorunlu', kAra: '', kDonemler: oku('cep_kdonemler'), kYillar: oku('cep_kyillar'), eSuz: 'hepsi', eAra: '',
   detay: {}
@@ -106,8 +106,6 @@ function durumYaz() {
   r.textContent = n; r.classList.toggle('gizli', !n);
   var b = bultenYeni().length, rb = $('#rozet-b');
   if (rb) { rb.textContent = b; rb.classList.toggle('gizli', !b); }
-  var mv = bultenYeni(true).length, rm = $('#rozet-m');
-  if (rm) { rm.textContent = mv; rm.classList.toggle('gizli', !mv); }
 }
 
 // ------------------------------------------------------------------ giris / cikis
@@ -197,9 +195,9 @@ function ciz() {
   document.querySelectorAll('.sek').forEach(function (b) { b.classList.toggle('secili', b.dataset.s === D.sekme); });
   $('#baslik').textContent = SEKMELER[D.sekme];
   var m = $('#icerik'), ust = m.scrollTop, ayni = ciz.son === D.sekme;
-  m.innerHTML = { kdv: ekranKontrol, bulten: ekranBulten, mevzuat: ekranMevzuat, berat: ekranBerat, lisans: ekranLisans }[D.sekme]();
+  m.innerHTML = { kdv: ekranKontrol, bulten: ekranBulten, berat: ekranBerat, lisans: ekranLisans }[D.sekme]();
   ciz.son = D.sekme; m.scrollTop = ayni ? ust : 0;
-  if (D.sekme === 'bulten' || D.sekme === 'mevzuat') bultenGoruldu(D.sekme === 'mevzuat');
+  if (D.sekme === 'bulten') bultenGoruldu();
   var ara = $('#ara', m); if (ara && ciz.odak) { ara.focus(); ara.setSelectionRange(ara.value.length, ara.value.length); }
 }
 function veriYok() { return '<div class="bos">' + (D.yukleniyor ? 'Veriler yükleniyor…' : 'Veri yok. Yenile düğmesine basın.') + '</div>'; }
@@ -482,9 +480,9 @@ function bultenMaddeler() { return (D.bul && D.bul.maddeler) || []; }
 function bultenBugun(r) { return String(r[7]).slice(0, 10) === bugunStr() || String(r[1]).replace(/^'/, '') === bugunStr(); }
 function mevzuatMi(r) { return /Mevzuat$/.test(String(r[2])); }   // 'GİB Mevzuat' / 'SGK Mevzuat': ayri sekmede
 function bListe(mev) { return bultenMaddeler().filter(function (r) { return mevzuatMi(r) === !!mev; }); }
-function bultenYeni(mev) { return bListe(mev).filter(function (r) { return bultenBugun(r) && !D.bGorulen[r[0]]; }); }
-function bultenGoruldu(mev) {
-  var y = bultenYeni(mev); if (!y.length) return;
+function bultenYeni() { return bultenMaddeler().filter(function (r) { return bultenBugun(r) && !D.bGorulen[r[0]]; }); }
+function bultenGoruldu() {
+  var y = bultenYeni(); if (!y.length) return;
   var g = {}, sinir = Date.now() - 60 * 864e5;
   for (var k in D.bGorulen) if (D.bGorulen[k] > sinir) g[k] = D.bGorulen[k];
   y.forEach(function (r) { g[r[0]] = Date.now(); });
@@ -498,29 +496,44 @@ function bultenKart() {          // KDV ekraninin ustunde: bugunun bulteni (yeni
     (y.length > 3 ? '<div class="ac soluk" style="padding:4px 0 8px">… ve ' + (y.length - 3) + ' madde daha</div>' : '') + '</div>';
 }
 function bKayCls(k) { return /gazete/i.test(k) ? 'rg' : /ismmmo|İsmmmo|İSMMMO/i.test(k) ? 'ism' : /gib|gİb/i.test(k) ? 'gib' : /sgk/i.test(k) ? 'sgk' : ''; }
-function ekranBulten() {
+function bKayUyar(r) {             // kaynak cipi: RG / GIB / SGK / ISMMMO / mevzuat
+  var k = String(r[2]);
+  if (!D.bKay) return true;
+  if (D.bKay === 'mev') return mevzuatMi(r);
+  if (D.bKay === 'RG') return /gazete/i.test(k);
+  return k.indexOf(D.bKay) === 0;
+}
+function ekranBulten() {           // Bulten + mevzuat tek sayfada (Resmi Gazete, GIB, SGK, ISMMMO; izleme listesi)
   if (!D.bul) return veriYok();
-  var l = bListe(false), q = trK(D.bAra || '');
-  var say = { bugun: 0, aktif: 0, hepsi: l.length };
-  l.forEach(function (r) { if (bultenBugun(r)) say.bugun++; if (r[8] && !r[10]) say.aktif++; });
+  var l = bultenMaddeler(), q = trK(D.bAra || '');
+  var say = { bugun: 0, aktif: 0, izle: 0, hepsi: l.length };
+  l.forEach(function (r) { if (bultenBugun(r)) say.bugun++; if (r[8] && !r[10]) say.aktif++; if (izlenen(r).length) say.izle++; });
   if (D.bSuz === 'bugun' && !say.bugun && !bultenGoruldu.ilk) { bultenGoruldu.ilk = 1; if (say.aktif) D.bSuz = 'aktif'; }
   var g = l.filter(function (r) {
     if (q && trK(r[2] + ' ' + r[3] + ' ' + r[4] + ' ' + r[6]).indexOf(q) < 0) return false;
+    if (!bKayUyar(r)) return false;
     if (D.bSuz === 'bugun') return bultenBugun(r);
     if (D.bSuz === 'aktif') return r[8] && !r[10];
+    if (D.bSuz === 'izle') return izlenen(r).length > 0;
     return true;
   });
-  say.tamam = l.filter(function (r) { return r[10]; }).length;
   function kutu(k, ik, ad, n, cls) {
     return '<button class="bs-kutu ' + cls + (D.bSuz === k ? ' secili' : '') + '" data-cip="bSuz" data-v="' + k + '">' +
       '<span class="bs-n">' + n + '</span><span class="bs-ad">' + ik + ' ' + ad + '</span></button>';
   }
-  var h = '<div class="bs-serit">' + kutu('bugun', '🗞', 'Bugün', say.bugun, 'b') + kutu('aktif', '★', 'Yapılacak', say.aktif, 'y') +
-    kutu('hepsi', '🗂', 'Son 45 gün', say.hepsi, 'h') + '</div>' +
-    '<div class="bs-ara">' + araKutu('bAra', 'Bültende ara (KDV, SGK, e-Fatura…)') + '</div>';
-  if (D.bul.son) h += '<div class="bs-tarama">🔄 Son tarama ' + esc(String(D.bul.son).split(' • ')[0]) + ' • Resmî Gazete, GİB, SGK</div>';
-  if (!g.length) return h + '<div class="bs-bos"><div class="bs-bos-ik">' + (D.bSuz === 'aktif' ? '✅' : '☕') + '</div>' +
-    (D.bSuz === 'bugun' ? 'Bugün ofisi ilgilendiren yeni madde yok.' : D.bSuz === 'aktif' ? 'Yapılacak iş kalmadı.' : 'Madde yok.') + '</div>';
+  var h = '<div class="bs-serit dort">' + kutu('bugun', '🗞', 'Bugün', say.bugun, 'b') + kutu('aktif', '★', 'Yapılacak', say.aktif, 'y') +
+    kutu('izle', '👁', 'İzlenen', say.izle, 'i') + kutu('hepsi', '🗂', '45 gün', say.hepsi, 'h') + '</div>';
+  h += cipler('bKay', [['', 'Hepsi'], ['RG', 'RG'], ['GİB', 'GİB'], ['SGK', 'SGK'], ['İSMMMO', 'İSMMMO'], ['mev', '⚖ Mevzuat']]) +
+    '<div class="bs-ara">' + araKutu('bAra', 'Ara (KDV, tebliğ, 5510, e-Fatura…)') + '</div>';
+  if (D.bSuz === 'izle')
+    h += '<div class="izle-kutu"><div class="izle-baslik">👁 İzleme listesi <span>ofis ortak • başlığında geçen madde işaretlenir</span></div><div class="izle-hap">' +
+      izleListe().map(function (i) {
+        return '<span class="izle-t" title="' + esc(i.k || '') + '">' + esc(i.t) + '<button data-izlesil="' + esc(i.t) + '" aria-label="Sil">×</button></span>';
+      }).join('') + '<button class="izle-ekle" data-izleekle="1">＋ Ekle</button></div></div>';
+  if (D.bul.son) h += '<div class="bs-tarama">🔄 Son tarama ' + esc(String(D.bul.son).split(' • ')[0]) + ' • Resmî Gazete, GİB, SGK, İSMMMO</div>';
+  if (!g.length) return h + '<div class="bs-bos"><div class="bs-bos-ik">' + (D.bSuz === 'aktif' ? '✅' : D.bSuz === 'izle' ? '👁' : '☕') + '</div>' +
+    (D.bSuz === 'bugun' ? 'Bugün yeni madde yok.' : D.bSuz === 'aktif' ? 'Yapılacak iş kalmadı.' :
+     D.bSuz === 'izle' ? (izleListe().length ? 'İzlenen terimlere uyan madde yok.' : 'İzlemek istediğiniz mevzuatı ekleyin (ör. KDV Genel Uygulama Tebliği, 5510).') : 'Madde yok.') + '</div>';
   var son = '';
   g.sort(function (a, b) { return (a[10] ? 1 : 0) - (b[10] ? 1 : 0); });       // tamamlananlar gunun sonunda (sira tarihe gore korunur)
   g.sort(function (a, b) { return (tarih(String(b[1]).replace(/^'/, '')) || 0) - (tarih(String(a[1]).replace(/^'/, '')) || 0); });
@@ -539,43 +552,6 @@ function izlenen(r) {            // maddeye uyan izleme terimleri (listeye sonra
     var t = trK(i.t).trim(); if (!t) return false;
     return /^\d+$/.test(t) ? new RegExp('(^|\\D)' + t + '(\\D|$)').test(m) : m.indexOf(t) >= 0;
   }).map(function (i) { return i.t; });
-}
-function ekranMevzuat() {
-  if (!D.bul) return veriYok();
-  var l = bListe(true), hepsi = bultenMaddeler(), q = trK(D.mAra || ''), sinir = Date.now() - 7 * 864e5;
-  function yeni(r) { var d = tarih(String(r[1]).replace(/^'/, '')); return d && d.getTime() >= sinir; }
-  var izl = hepsi.filter(function (r) { return izlenen(r).length; });
-  var say = { yeni: l.filter(yeni).length, izle: izl.length, aktif: l.filter(function (r) { return r[8] && !r[10]; }).length, hepsi: l.length };
-  var g = (D.mSuz === 'izle' ? izl : l).filter(function (r) {
-    if (q && trK(r[2] + ' ' + r[3] + ' ' + r[4] + ' ' + r[6]).indexOf(q) < 0) return false;
-    if (D.mKay && String(r[2]).indexOf(D.mKay) !== 0) return false;
-    if (D.mSuz === 'yeni') return yeni(r);
-    if (D.mSuz === 'aktif') return r[8] && !r[10];
-    return true;
-  });
-  function kutu(k, ik, ad, n, cls) {
-    return '<button class="bs-kutu ' + cls + (D.mSuz === k ? ' secili' : '') + '" data-cip="mSuz" data-v="' + k + '">' +
-      '<span class="bs-n">' + n + '</span><span class="bs-ad">' + ik + ' ' + ad + '</span></button>';
-  }
-  var h = '<div class="bs-serit dort">' + kutu('yeni', '⚖', 'Son 7 gün', say.yeni, 'b') + kutu('izle', '👁', 'İzlenen', say.izle, 'i') +
-    kutu('aktif', '★', 'Yapılacak', say.aktif, 'y') + kutu('hepsi', '🗂', 'Tümü', say.hepsi, 'h') + '</div>';
-  h += '<div class="izle-kutu"><div class="izle-baslik">👁 İzleme listesi <span>ofis ortak • başlığında geçen yeni mevzuat buraya düşer</span></div><div class="izle-hap">' +
-    izleListe().map(function (i) {
-      return '<span class="izle-t" title="' + esc(i.k || '') + '">' + esc(i.t) + '<button data-izlesil="' + esc(i.t) + '" aria-label="Sil">×</button></span>';
-    }).join('') + '<button class="izle-ekle" data-izleekle="1">＋ Ekle</button></div></div>';
-  h += cipler('mKay', [['', 'Hepsi'], ['GİB', 'GİB'], ['SGK', 'SGK'], ['İSMMMO', 'İSMMMO']]) +
-    '<div class="bs-ara">' + araKutu('mAra', 'Mevzuatta ara (tebliğ, 5510, sirküler…)') + '</div>';
-  if (!g.length) return h + '<div class="bs-bos"><div class="bs-bos-ik">' + (D.mSuz === 'izle' ? '👁' : '⚖') + '</div>' +
-    (D.mSuz === 'izle' ? (izleListe().length ? 'İzlenen terimlere uyan madde yok.' : 'İzlemek istediğiniz mevzuatı ekleyin (ör. KDV Genel Uygulama Tebliği, 5510).') :
-     D.mSuz === 'yeni' ? 'Son 7 günde yeni mevzuat yok.' : D.mSuz === 'aktif' ? 'Yapılacak iş kalmadı.' : 'Madde yok.') + '</div>';
-  var son = '';
-  g.sort(function (a, b) { return (tarih(String(b[1]).replace(/^'/, '')) || 0) - (tarih(String(a[1]).replace(/^'/, '')) || 0); });
-  g.forEach(function (r) {
-    var t = String(r[1]).replace(/^'/, '');
-    if (t !== son) { son = t; h += '<div class="bgun"><span>' + esc(gunAdi(t)) + '</span></div>'; }
-    h += bultenMadde(r);
-  });
-  return h;
 }
 function izleDegis(islem, terim) {
   if (islem === 'ekle') {
