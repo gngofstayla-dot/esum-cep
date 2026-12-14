@@ -88,7 +88,10 @@ function guncelle(zorla) {
   D.yukleniyor++; durumYaz();
   var y = { yenile: !!zorla }, hata = null;
   function al(tur, ek, ad, alan) {
-    return oturumlu(tur, ek).then(function (j) { D[alan] = j; yaz(ad, j); }).catch(function (e) { hata = hata || e; });
+    return oturumlu(tur, ek).then(function (j) {
+      D[alan] = j; yaz(ad, j);
+      if (tur === 'cep_ozet' && j.rol) localStorage.setItem('cep_rol', j.rol);
+    }).catch(function (e) { hata = hata || e; });
   }
   return Promise.all([
     al('cep_kontrol', y, 'cep_kon', 'kon'), al('cep_belge', y, 'cep_bel', 'bel'),
@@ -111,12 +114,23 @@ function durumYaz() {
 // ------------------------------------------------------------------ giris / cikis
 function girisGoster() { $('#giris').classList.remove('gizli'); $('#uyg').classList.add('gizli'); }
 function uygGoster() { $('#giris').classList.add('gizli'); $('#uyg').classList.remove('gizli'); ciz(); durumYaz(); }
+// Rol: 'yonetici' (panel sifresiyle girer) ya da 'kullanici' (kisiye ozel giris koduyla girer; Lisans sekmesi yok,
+// panel de lisans islemlerini reddeder). Eski telefonlarda kayit yoksa yonetici sayilir.
+function kisitli() { return localStorage.getItem('cep_rol') === 'kullanici'; }
+function girisModu(kod) {
+  D.gKod = !!kod; var s = $('#g-sifre');
+  s.value = ''; s.type = kod ? 'text' : 'password'; s.placeholder = kod ? 'Giriş kodu (ör. ABCD-EFGH-JKLM)' : 'Panel şifresi';
+  s.autocapitalize = kod ? 'characters' : 'off';
+  $('#g-acik').textContent = kod ? 'Size verilen kişisel giriş koduyla bir kez giriş yapın.' : 'Yönetim panelinin şifresiyle bir kez giriş yapın. Şifre telefonda saklanmaz.';
+  $('#g-mod').textContent = kod ? '🔒 Panel şifresiyle gir' : '🔑 Giriş kodum var';
+  $('#g-hata').textContent = '';
+}
 function giris() {
-  var sifre = $('#g-sifre').value, ad = $('#g-ad').value.trim() || 'Telefon', btn = $('#g-btn');
-  if (!sifre) { $('#g-hata').textContent = 'Şifre girin.'; return; }
+  var sifre = $('#g-sifre').value.trim(), ad = $('#g-ad').value.trim() || 'Telefon', btn = $('#g-btn');
+  if (!sifre) { $('#g-hata').textContent = D.gKod ? 'Giriş kodunu girin.' : 'Şifre girin.'; return; }
   btn.disabled = true; btn.textContent = 'Giriş yapılıyor…'; $('#g-hata').textContent = '';
-  istek({ tur: 'cep_giris', sifre: sifre, ad: ad }).then(function (j) {
-    localStorage.setItem('cep_oturum', j.oturum); $('#g-sifre').value = '';
+  istek(D.gKod ? { tur: 'cep_giris', kod: sifre, ad: ad } : { tur: 'cep_giris', sifre: sifre, ad: ad }).then(function (j) {
+    localStorage.setItem('cep_oturum', j.oturum); localStorage.setItem('cep_rol', j.rol || 'yonetici'); $('#g-sifre').value = '';
     uygGoster(); guncelle();
   }).catch(function (e) { $('#g-hata').textContent = e.message; })
     .then(function () { btn.disabled = false; btn.textContent = 'Giriş'; });
@@ -124,8 +138,8 @@ function giris() {
 function cikis(sessiz) {
   var tok = localStorage.getItem('cep_oturum');
   if (!sessiz && tok) oturumlu('cep_cikis').catch(function () {});
-  ['cep_oturum', 'cep_ozet', 'cep_ed', 'cep_kon', 'cep_bel', 'cep_bul'].forEach(function (k) { localStorage.removeItem(k); });
-  D.ozet = D.ed = D.kon = D.bel = D.bul = null; D.detay = {}; girisGoster();
+  ['cep_oturum', 'cep_rol', 'cep_ozet', 'cep_ed', 'cep_kon', 'cep_bel', 'cep_bul'].forEach(function (k) { localStorage.removeItem(k); });
+  D.ozet = D.ed = D.kon = D.bel = D.bul = D.davet = null; D.detay = {}; girisGoster();
 }
 
 // ------------------------------------------------------------------ veri modelleri
@@ -199,10 +213,16 @@ var TUR_SIMGE = { fatura: '🧾', rapor: '📊', berat: '📒', diger: '📄' };
 
 // ------------------------------------------------------------------ cizim
 function ciz() {
-  document.querySelectorAll('.sek').forEach(function (b) { b.classList.toggle('secili', b.dataset.s === D.sekme); });
+  var kis = kisitli();
+  if (kis && D.sekme === 'lisans') D.sekme = 'kdv';
+  document.querySelectorAll('.sek').forEach(function (b) {
+    b.classList.toggle('secili', b.dataset.s === D.sekme);
+    if (b.dataset.s === 'lisans') b.classList.toggle('gizli', kis);
+  });
   $('#baslik').textContent = SEKMELER[D.sekme];
   var m = $('#icerik'), ust = m.scrollTop, ayni = ciz.son === D.sekme;
-  m.innerHTML = { kdv: ekranKontrol, bulten: ekranBulten, berat: ekranBerat, lisans: ekranLisans }[D.sekme]();
+  m.innerHTML = { kdv: ekranKontrol, bulten: ekranBulten, berat: ekranBerat, lisans: ekranLisans }[D.sekme]() +
+    (kis && D.sekme === 'kdv' ? '<button class="btn devami" id="cikis">Bu telefondan çıkış yap</button>' : '');
   ciz.son = D.sekme; m.scrollTop = ayni ? ust : 0;
   if (D.sekme === 'bulten') bultenGoruldu();
   var ara = $('#ara', m); if (ara && ciz.odak) { ara.focus(); ara.setSelectionRange(ara.value.length, ara.value.length); }
@@ -748,6 +768,7 @@ function ekranLisans() {
     }).join('') + '</div>';
   });
   h += '<div class="ac soluk" style="padding:4px 6px">Yetkili bilgisayar, ESUM\'da tüm kullanıcıların KDV kontrollerini görür ve onaylayabilir.</div>';
+  h += davetBolumu();
   h += '<button class="btn devami" id="cikis">Bu telefondan çıkış yap</button>';
   return h;
 }
@@ -952,6 +973,12 @@ document.addEventListener('click', function (e) {
   if (t.classList.contains('sek')) { D.sekme = t.dataset.s; localStorage.setItem('cep_sekme', D.sekme); ciz.odak = false; ciz(); return; }
   if (t.id === 'yenile') { guncelle(true); return; }
   if (t.id === 'g-btn') { giris(); return; }
+  if (t.id === 'g-mod') { girisModu(!D.gKod); return; }
+  if (t.id === 'd-ekle') { davetEkleSayfa(); return; }
+  if (t.id === 'd-uret') { davetUret(t); return; }
+  if (t.id === 'd-kopyala') { davetKopyala(t); return; }
+  if (t.id === 'd-paylas') { davetPaylas(t); return; }
+  if (t.dataset.diptal) { davetIptal(t); return; }
   if (t.id === 'cikis') { if (confirm('Bu telefondan çıkış yapılsın mı?')) cikis(); return; }
   if (t.id === 'l-onay') { lisansOnayla(t); return; }
   if (t.dataset.takvim === 'berat') { D.sekme = 'berat'; D.eSuz = 'hepsi'; localStorage.setItem('cep_sekme', 'berat'); ciz.odak = false; ciz(); return; }
@@ -993,3 +1020,59 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then(function (r) { r.update(); }).catch(function () {});
 }
 if (localStorage.getItem('cep_oturum')) { uygGoster(); guncelle(); } else girisGoster();
+
+// ------------------------------------------------------------------ telefon erisimi: kisiye ozel giris kodlari (yalniz yonetici)
+function davetYukle() {
+  if (davetYukle.c) return; davetYukle.c = 1;
+  oturumlu('cep_davet_liste').then(function (j) { D.davet = j.liste || []; D.davetHata = ''; })
+    .catch(function (e) { D.davet = []; D.davetHata = e.message; })
+    .then(function () { davetYukle.c = 0; if (D.sekme === 'lisans') ciz(); });
+}
+function davetBolumu() {
+  var h = '<h3 class="ara-baslik">Telefon erişimi — kişiye özel giriş kodu</h3>';
+  if (!D.davet) { davetYukle(); return h + '<div class="bos">Yükleniyor…</div>'; }
+  h += '<div class="kart liste">' + (D.davet.length ? D.davet.map(function (d) {
+    return '<div class="satir"><div class="avatar">' + bas(d.ad) + '</div><div class="govde"><div class="ad">' + esc(d.ad) + '</div>' +
+      '<div class="ac">Verildi: ' + esc(once(d.t)) + (d.son ? ' • Son giriş: ' + esc(once(d.son)) : ' • Henüz girmedi') + '</div></div>' +
+      '<div class="sag"><button class="btn kucuk" data-diptal="' + esc(d.id) + '" data-ad="' + esc(d.ad) + '">İptal</button></div></div>';
+  }).join('') : '<div class="bos">Henüz giriş kodu verilmedi.</div>') + '</div>';
+  if (D.davetHata) h += '<div class="hata">' + esc(D.davetHata) + '</div>';
+  h += '<button class="btn ana devami" id="d-ekle">＋ Kişiye giriş kodu ver</button>';
+  h += '<div class="ac soluk" style="padding:4px 6px">Kodla giren telefon KDV Kontrol, Bülten ve Defter Berat\'ı görür; Lisans sekmesi olmaz, lisans veremez. Kodu iptal edince o telefonun oturumu da kapanır.</div>';
+  return h;
+}
+function davetEkleSayfa() {
+  sayfaAc('<div class="tutamak"></div><h2>Kişiye giriş kodu ver</h2>' +
+    '<div class="ac soluk">Kod yalnız bir kez gösterilir. Kişi uygulamada "Giriş kodum var"a basıp bu kodla girer.</div>' +
+    '<label class="etk">Kişinin adı</label><input id="d-ad" placeholder="ör. Ayşe" maxlength="40">' +
+    '<button class="btn ana devami" id="d-uret">Kod üret</button><div id="d-hata" class="hata"></div>');
+}
+function davetUret(btn) {
+  var ad = $('#d-ad').value.trim(); if (!ad) { $('#d-hata').textContent = 'Kişinin adını yazın.'; return; }
+  btn.disabled = true; btn.textContent = 'Üretiliyor…';
+  oturumlu('cep_davet_olustur', { ad: ad }).then(function (j) {
+    D.davet = null;
+    sayfaAc('<div class="tutamak"></div><h2>Giriş kodu: ' + esc(j.ad) + '</h2>' +
+      '<div class="kart" style="text-align:center;padding:18px"><div class="kod" style="font-size:26px;letter-spacing:2px;font-weight:700">' + esc(j.kod) + '</div></div>' +
+      '<div class="ac soluk" style="margin:8px 0">Bu kod bir daha gösterilmez; şimdi kopyalayıp kişiye iletin. Kişi uygulamayı ' + esc(UYG_ADRES) + ' adresinden açıp "Giriş kodum var"a basar.</div>' +
+      '<div class="dugmeler"><button class="btn ana" id="d-kopyala" data-kod="' + esc(j.kod) + '">Kopyala</button>' +
+      (navigator.share ? '<button class="btn" id="d-paylas" data-kod="' + esc(j.kod) + '" data-ad="' + esc(j.ad) + '">Paylaş</button>' : '') + '</div>');
+    if (D.sekme === 'lisans') ciz();
+  }).catch(function (e) { $('#d-hata').textContent = e.message; btn.disabled = false; btn.textContent = 'Kod üret'; });
+}
+var UYG_ADRES = location.origin + location.pathname.replace(/index\.html$/, '');
+function davetKopyala(btn) {
+  var k = btn.dataset.kod;
+  (navigator.clipboard ? navigator.clipboard.writeText(k) : Promise.reject()).then(function () { bildir('Kod kopyalandı.'); })
+    .catch(function () { bildir('Kopyalanamadı; kodu elle yazın.'); });
+}
+function davetPaylas(btn) {
+  navigator.share({ title: 'ESUM Cep', text: 'ESUM Cep: ' + UYG_ADRES + '\n"Giriş kodum var"a basıp bu kodu girin: ' + btn.dataset.kod }).catch(function () {});
+}
+function davetIptal(btn) {
+  if (!confirm(btn.dataset.ad + ' için giriş kodu iptal edilsin mi? O telefonun oturumu da kapanır.')) return;
+  btn.disabled = true;
+  oturumlu('cep_davet_iptal', { id: btn.dataset.diptal }).then(function (j) {
+    D.davet = j.liste || []; bildir('Kod iptal edildi: ' + btn.dataset.ad); ciz();
+  }).catch(function (e) { bildir(e.message); btn.disabled = false; });
+}
