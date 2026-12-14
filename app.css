@@ -326,3 +326,18 @@ select { appearance: none; }
 .bm-ikon.ism { background: rgba(249,115,22,.18); color: #fdba74; }
 .bmadde.ism::before { background: #f97316; }
 .bitis-et { font-size: 13px; font-weight: 600; color: var(--soluk); margin-top: 2px; }
+
+/* v10: KDV kontrol ince liste (telefonda kalin kartlar yerine) */
+.ksat-liste { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 14px; overflow: hidden; margin-bottom: 10px; }
+.ksat { display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 12px; border-left: 4px solid var(--cizgi);
+  cursor: pointer; }
+.ksat + .ksat { border-top: 1px solid var(--cizgi); }
+.ksat:active { background: var(--kart2); }
+.ksat.yesil { border-left-color: var(--yesil); } .ksat.amber { border-left-color: var(--amber); } .ksat.kirmizi { border-left-color: var(--kirmizi); }
+.ks-govde { flex: 1; min-width: 0; }
+.ks-ad { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ks-alt { font-size: 11.5px; color: var(--soluk); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.ks-sag { text-align: right; flex: none; }
+.ks-sag b { display: block; font-size: 14px; font-weight: 700; }
+.ks-sag small { font-size: 11px; color: var(--soluk); }
+.ks-ok { color: var(--soluk); font-size: 18px; flex: none; }
