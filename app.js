@@ -153,20 +153,27 @@ function edOzet() {
   ed.firmalar.forEach(function (f) { for (var a in f.m) if (f.m[a].s > 0 && +a > son) son = +a; });
   var r = { son: son, onayli: 0, onaysiz: 0, yok: 0, eksik: [], toplam: ed.firmalar.length };
   ed.firmalar.forEach(function (f) {
-    if (!son || son > bitisAy(f)) return;
+    if (!son || son > bitisAy(f) || son < basAy(f)) return;
     var x = f.m[son];
     if (x && x.s === 2) r.onayli++; else if (x && x.s === 1) r.onaysiz++; else r.yok++;
     var e = firmaEksik(f, son); if (e.length) r.eksik.push([f, e]);
   });
   return r;
 }
-function firmaEksik(f, son) { var e = [], b = bitisAy(f); for (var a = 1; a <= Math.min(son, b); a++) { var x = f.m[a]; if (!x || x.s === 0) e.push(a); } return e; }
+function firmaEksik(f, son) { var e = [], b = bitisAy(f); for (var a = basAy(f); a <= Math.min(son, b); a++) { var x = f.m[a]; if (!x || x.s === 0) e.push(a); } return e; }
 // Firma bizden ayrildiysa panelde "bizdeki son ay" (YYYY-MM) tutulur; sonraki aylar eksik sayilmaz.
 function bitisDonem(f) { var b = (D.ed && D.ed.bitis) || {}; var x = b[f.v]; return x ? String(x.d || x) : ''; }
 function bitisAy(f) {               // bu yil icin sayilacak son ay (12 = surekli)
   var d = bitisDonem(f), m = /^(\d{4})-(\d{2})$/.exec(d); if (!m) return 12;
   var yil = +((D.ed && D.ed.yil) || new Date().getFullYear());
   return +m[1] < yil ? 0 : +m[1] > yil ? 12 : +m[2];
+}
+// Firma bize yil icinde geldiyse panelde "bizdeki ilk ay" (YYYY-MM) tutulur; onceki aylar eksik sayilmaz.
+function basDonem(f) { var b = (D.ed && D.ed.baslangic) || {}; var x = b[f.v]; return x ? String(x.d || x) : ''; }
+function basAy(f) {                 // bu yil icin sayilacak ilk ay (1 = yil basindan, 13 = bu yil hic)
+  var d = basDonem(f), m = /^(\d{4})-(\d{2})$/.exec(d); if (!m) return 1;
+  var yil = +((D.ed && D.ed.yil) || new Date().getFullYear());
+  return +m[1] < yil ? 1 : +m[1] > yil ? 13 : +m[2];
 }
 function edAdi(f) { return f.a || ('VKN ' + f.v); }
 function belgeTuru(ad) {
@@ -245,7 +252,7 @@ function beratDurumu(donem, tur) {    // o ay icin berati yuklenmemis / onay bek
   var ay = donem.getMonth() + 1, r = { eksik: 0, bekleyen: 0 };
   D.ed.firmalar.forEach(function (f) {
     if (tur && mukellef(f) !== tur) return;
-    if (ay > bitisAy(f)) return;                      // firma o ay artik bizde degil
+    if (ay > bitisAy(f) || ay < basAy(f)) return;     // firma o ay bizde degil (ayrildi / henuz gelmedi)
     var m = f.m[ay]; if (!m || !m.s) r.eksik++; else if (m.s === 1) r.bekleyen++;
   });
   return r;
@@ -642,14 +649,15 @@ function ekranBerat() {
     cipler('eSuz', [['hepsi', 'Tümü', say.hepsi], ['eksik', 'Eksik ay', say.eksik], ['onaysiz', 'Onay bekleyen', say.onaysiz]]) + '</div>';
   if (!l.length) return h + '<div class="bos">Firma yok.</div>';
   return h + '<div class="kart liste">' + l.slice(0, 200).map(function (x) {
-    var f = x.f, s = '', bt = bitisAy(f);
+    var f = x.f, s = '', bt = bitisAy(f), bs = basAy(f);
     for (var a = 1; a <= 12; a++) {
-      var m = f.m[a], c = m && m.s ? 's' + m.s : a > bt ? 'bitti' : (a <= son ? 'eksik' : '');
+      var m = f.m[a], c = m && m.s ? 's' + m.s : a > bt || a < bs ? 'bitti' : (a <= son ? 'eksik' : '');
       s += '<span class="ay ' + c + ((m && (m.p || []).length) ? ' dolu' : '') + '">' + AYLAR[a - 1][0] + '</span>';
     }
-    var bd = bitisDonem(f);
+    var bd = bitisDonem(f), sd = basDonem(f);
     return '<div class="satir dokun" data-berat="' + esc(f.v) + '"><div class="govde"><div class="ad">' + esc(edAdi(f)) + '</div>' +
       '<div class="ac">VKN ' + esc(f.v) + (x.eksik ? ' • <span class="kirmizi-y">' + x.eksik + ' ay eksik</span>' : '') +
+      (sd && bs > 1 ? ' • <span class="bitis-y">▶ ' + esc(donemAd(sd)) + ' itibarıyla bizde</span>' : '') +
       (bd ? ' • <span class="bitis-y">⏹ ' + esc(donemAd(bd)) + ' sonrası bizde değil</span>' : '') + '</div>' +
       '<div class="aylar">' + s + '</div></div><div class="sag">›</div></div>';
   }).join('') + '</div>' + (l.length > 200 ? '<div class="bos" style="padding:10px">' + (l.length - 200) + ' firma daha — aramayla bulun.</div>' : '');
@@ -658,24 +666,30 @@ function beratSayfa(vkn) {
   var f = ((D.ed && D.ed.firmalar) || []).filter(function (x) { return x.v === vkn; })[0]; if (!f) return;
   var son = (edOzet() || {}).son || 0;
   var h = '<div class="tutamak"></div><h2>' + esc(edAdi(f)) + '</h2><div class="ac soluk">VKN ' + esc(f.v) + ' • E-Defter ' + esc(D.ed.yil) + '</div>';
-  // Firma bizden ayrildiysa: bizdeki son ay (ofis ortak, panelde saklanir)
-  var bd = bitisDonem(f), yil = +D.ed.yil, sec = '<option value="">Devam ediyor (bizde)</option>';
+  // Bizdeki donem: ilk ay (yil icinde geldiyse) ve son ay (bizden ayrildiysa) — ofis ortak, panelde saklanir
+  var bd = bitisDonem(f), sd = basDonem(f), yil = +D.ed.yil;
+  var sec = '<option value="">Devam ediyor (bizde)</option>', secB = '<option value="">Önceden beri bizde</option>';
   [yil - 1, yil].forEach(function (y) {
     for (var a = 1; a <= 12; a++) {
       var d = y + '-' + ('0' + a).slice(-2);
       sec += '<option value="' + d + '"' + (d === bd ? ' selected' : '') + '>' + AYLAR_UZUN[a - 1] + ' ' + y + ' sonrası bizde değil</option>';
+      secB += '<option value="' + d + '"' + (d === sd ? ' selected' : '') + '>' + AYLAR_UZUN[a - 1] + ' ' + y + ' itibarıyla bizde</option>';
     }
   });
-  var bk = ((D.ed.bitis || {})[f.v] || {}).k;
-  h += '<div class="bitis-kutu"><div class="bitis-baslik">⏹ Firma bizden ayrıldı mı?</div>' +
-    '<div class="ac soluk">Seçilen aydan sonraki beratlar eksik sayılmaz. Ofiste herkes görür.</div>' +
+  var bk = ((D.ed.bitis || {})[f.v] || {}).k, sk = ((D.ed.baslangic || {})[f.v] || {}).k;
+  h += '<div class="bitis-kutu"><div class="bitis-baslik">📅 Firma bizde hangi aylarda?</div>' +
+    '<div class="ac soluk">Bu aylar dışındaki beratlar eksik sayılmaz. Ofiste herkes görür.</div>' +
+    '<label class="bitis-et">▶ Bizde başlangıç ayı</label>' +
+    '<select id="bas-sec">' + secB + '</select>' +
+    (sd && sk ? '<div class="ac soluk">Giren: ' + esc(String(sk)) + '</div>' : '') +
+    '<label class="bitis-et">⏹ Firma bizden ayrıldı mı?</label>' +
     '<select id="bitis-sec" data-vkn="' + esc(f.v) + '">' + sec + '</select>' +
-    (bd && bk ? '<div class="ac soluk" style="margin-top:4px">Giren: ' + esc(String(bk)) + '</div>' : '') +
+    (bd && bk ? '<div class="ac soluk">Giren: ' + esc(String(bk)) + '</div>' : '') +
     '<button class="btn ana" id="bitis-kaydet" data-vkn="' + esc(f.v) + '">Kaydet</button></div>';
-  var bt = bitisAy(f);
+  var bt = bitisAy(f), bs = basAy(f);
   var var_ = false;
   for (var a = 12; a >= 1; a--) {
-    var m = f.m[a]; if (!m && (a > son || a > bt)) continue;
+    var m = f.m[a]; if (!m && (a > son || a > bt || a < bs)) continue;
     var p = (m && m.p) || [];
     var hp = m && m.s === 2 ? '<span class="hap yesil">✔ Onaylı</span>' : m && m.s === 1 && m.e ? '<span class="hap amber">⚠ ' + (m.e === 'KB' ? 'Kebir' : 'Yevmiye') + ' beratı yok</span>' : m && m.s === 1 ? '<span class="hap amber">⏳ Onay bekliyor</span>' : '<span class="hap kirmizi">✖ Yok</span>';
     h += '<div class="ay-satir"><h3>' + AYLAR_UZUN[a - 1] + '</h3>' + hp + '</div>';
@@ -688,11 +702,12 @@ function beratSayfa(vkn) {
   sayfaAc(h);
 }
 function bitisKaydet(btn) {
-  var vkn = btn.dataset.vkn, d = $('#bitis-sec').value;
+  var vkn = btn.dataset.vkn, d = $('#bitis-sec').value, sb = $('#bas-sec').value;
+  if (d && sb && sb > d) { bildir('Başlangıç ayı ayrılış ayından sonra olamaz'); return; }
   btn.disabled = true; btn.textContent = 'Kaydediliyor…';
-  oturumlu('cep_berat_bitis', { vkn: vkn, donem: d }).then(function (j) {
-    D.ed.bitis = j.bitis || {}; yaz('cep_ed', D.ed);
-    bildir(d ? '✔ ' + donemAd(d) + ' sonrası eksik sayılmayacak' : '✔ Firma yeniden bizde sayılıyor');
+  oturumlu('cep_berat_bitis', { vkn: vkn, donem: d, baslangic: sb }).then(function (j) {
+    D.ed.bitis = j.bitis || {}; if (j.baslangic) D.ed.baslangic = j.baslangic; yaz('cep_ed', D.ed);
+    bildir('✔ Kaydedildi' + (sb ? ' • ' + donemAd(sb) + ' öncesi' : '') + (d ? (sb ? ' ve ' : ' • ') + donemAd(d) + ' sonrası' : '') + (sb || d ? ' eksik sayılmayacak' : ''));
     ciz(); beratSayfa(vkn);
   }).catch(function (e) { btn.disabled = false; btn.textContent = 'Kaydet'; bildir(e.message || 'Kaydedilemedi'); });
 }

@@ -325,3 +325,4 @@ select { appearance: none; }
 .bmadde.izlenen { box-shadow: inset 0 0 0 1px rgba(139,92,246,.55); }
 .bm-ikon.ism { background: rgba(249,115,22,.18); color: #fdba74; }
 .bmadde.ism::before { background: #f97316; }
+.bitis-et { font-size: 13px; font-weight: 600; color: var(--soluk); margin-top: 2px; }
