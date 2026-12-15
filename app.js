@@ -206,7 +206,18 @@ function edOzet() {
   });
   return r;
 }
-function firmaEksik(f, son) { var e = [], b = bitisAy(f); for (var a = basAy(f); a <= Math.min(son, b); a++) { var x = f.m[a]; if (!x || x.s === 0) e.push(a); } return e; }
+// Berat yukleme suresi (TURMOB tablosu, 10 gun uzatilmis hali): ay + 4. ayin son gunu; gercek kisi (TCKN) 10'u,
+// kurum 14'u. Aralik: kurumlar beyannamesi bir ay sonra (Nisan) verildiginden kurumlarda +5. ay.
+// Suresi gelmemis ay eksik sayilmaz (gri); o ayi yukleyen firma yine yesil gorunur.
+function vadeAy(f) {
+  var yil = +((D.ed && D.ed.yil) || new Date().getFullYear()), bugun = new Date(), gun = mukellef(f) === 'gelir' ? 10 : 14;
+  for (var a = 12; a >= 1; a--) {
+    var son = new Date(yil, a - 1 + 4 + (a === 12 && gun === 14 ? 1 : 0), gun + 1);   // son gunun ertesi 00:00
+    if (bugun >= son) return a;
+  }
+  return 0;
+}
+function firmaEksik(f, son) { var e = [], b = bitisAy(f); son = Math.min(son, vadeAy(f)); for (var a = basAy(f); a <= Math.min(son, b); a++) { var x = f.m[a]; if (!x || x.s === 0) e.push(a); } return e; }
 // Firma bizden ayrildiysa panelde "bizdeki son ay" (YYYY-MM) tutulur; sonraki aylar eksik sayilmaz.
 function bitisDonem(f) { var b = (D.ed && D.ed.bitis) || {}; var x = b[f.v]; return x ? String(x.d || x) : ''; }
 function bitisAy(f) {               // bu yil icin sayilacak son ay (12 = surekli)
@@ -682,7 +693,7 @@ function ekranBerat() {
   var son = (edOzet() || {}).son || 0, q = trK(D.eAra), say = { hepsi: 0, eksik: 0, onaysiz: 0 };
   var l = D.ed.firmalar.map(function (f) {
     var on = false; for (var a in f.m) if (f.m[a].s === 1) on = true;
-    var x = { f: f, eksik: son ? firmaEksik(f, son).length : 0, onaysiz: on };
+    var x = { f: f, eksik: firmaEksik(f, 12).length, onaysiz: on };
     say.hepsi++; if (x.eksik) say.eksik++; if (on) say.onaysiz++;
     return x;
   }).filter(function (x) {
@@ -694,9 +705,9 @@ function ekranBerat() {
     cipler('eSuz', [['hepsi', 'Tümü', say.hepsi], ['eksik', 'Eksik ay', say.eksik], ['onaysiz', 'Onay bekleyen', say.onaysiz]]) + '</div>';
   if (!l.length) return h + '<div class="bos">Firma yok.</div>';
   return h + '<div class="kart liste">' + l.slice(0, 200).map(function (x) {
-    var f = x.f, s = '', bt = bitisAy(f), bs = basAy(f);
+    var f = x.f, s = '', bt = bitisAy(f), bs = basAy(f), va = vadeAy(f);
     for (var a = 1; a <= 12; a++) {
-      var m = f.m[a], c = m && m.s ? 's' + m.s : a > bt || a < bs ? 'bitti' : (a <= son ? 'eksik' : '');
+      var m = f.m[a], c = m && m.s ? 's' + m.s : a > bt || a < bs ? 'bitti' : (a <= va ? 'eksik' : '');
       s += '<span class="ay ' + c + ((m && (m.p || []).length) ? ' dolu' : '') + '">' + AYLAR[a - 1][0] + '</span>';
     }
     var bd = bitisDonem(f), sd = basDonem(f);
@@ -734,7 +745,7 @@ function beratSayfa(vkn) {
   var bt = bitisAy(f), bs = basAy(f);
   var var_ = false;
   for (var a = 12; a >= 1; a--) {
-    var m = f.m[a]; if (!m && (a > son || a > bt || a < bs)) continue;
+    var m = f.m[a]; if (!m && (a > vadeAy(f) || a > bt || a < bs)) continue;
     var p = (m && m.p) || [];
     var hp = m && m.s === 2 ? '<span class="hap yesil">✔ Onaylı</span>' : m && m.s === 1 && m.e ? '<span class="hap amber">⚠ ' + (m.e === 'KB' ? 'Kebir' : 'Yevmiye') + ' beratı yok</span>' : m && m.s === 1 ? '<span class="hap amber">⏳ Onay bekliyor</span>' : '<span class="hap kirmizi">✖ Yok</span>';
     h += '<div class="ay-satir"><h3>' + AYLAR_UZUN[a - 1] + '</h3>' + hp + '</div>';
