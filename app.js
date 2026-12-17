@@ -1080,6 +1080,9 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', function () { if (eskiSw && !cikis.yenilendi) { cikis.yenilendi = 1; location.reload(); } });
   navigator.serviceWorker.register('sw.js').then(function (r) { r.update(); }).catch(function () {});
 }
+// Gelen sekmesi sabitleri acilista ilk cizimden once tanimli olmali (son sekme 'gelen' ise)
+var GEL_SIMGE = { 'Sorun': '🐞', 'Öneri': '💡', 'Şikayet': '⚠️', 'Soru': '❓' };
+var GEL_RENK = { 'Yeni': 'kirmizi', 'İnceleniyor': 'amber', 'Çözüldü': 'yesil', 'Kapatıldı': '' };
 if (localStorage.getItem('cep_oturum')) { uygGoster(); guncelle(); }
 else { girisGoster(); if (localStorage.getItem('cep_talep')) { girisModu('bekle'); talepKontrol(true); } }
 
@@ -1349,8 +1352,6 @@ function bultenIsYap(k) {
 // ------------------------------------------------------------------ GELEN BILDIRIMLER (yalniz yonetici telefonu)
 // ESUM'daki "Sorun / Öneri" bildirimleri ve "Kaydı gönder" ile gelen islem kayitlari. Durum + yanit buradan verilir;
 // yanit kullanicinin ESUM'unda "Bildirimlerim"de gorunur.
-var GEL_SIMGE = { 'Sorun': '🐞', 'Öneri': '💡', 'Şikayet': '⚠️', 'Soru': '❓' };
-var GEL_RENK = { 'Yeni': 'kirmizi', 'İnceleniyor': 'amber', 'Çözüldü': 'yesil', 'Kapatıldı': '' };
 function gelenler() { return (D.gel && D.gel.bildirimler) || []; }
 function gelenKayitlar() { return (D.gel && D.gel.kayitlar) || []; }
 function gelenYeni() { return gelenler().filter(function (b) { return b.durum === 'Yeni'; }).length; }
@@ -1418,7 +1419,7 @@ function gelenKaydet(btn, hizli) {
 function logBoya(t) {   // hata / uyari satirlari renkli
   return esc(t).split('\n').map(function (s) {
     return /\[(HATA|ARAYUZ HATASI)\]|Traceback|Error|✖/.test(s) ? '<span class="kirmizi-y">' + s + '</span>' :
-           /\[UYARI\]|⚠/.test(s) ? '<span style="color:#fcd34d">' + s + '</span>' : s;
+           /\[UYARI\]|⚠/.test(s) ? '<span style="color:#fdba74">' + s + '</span>' : s;
   }).join('\n');
 }
 function gelenLog(btn) {
