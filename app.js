@@ -1008,6 +1008,7 @@ document.addEventListener('click', function (e) {
   var t = e.target.closest('button, [data-kontrol], [data-berat], [data-takvim], [data-git], [data-isac], [data-gelac], [data-kayac], [data-tebac]'); if (!t) return;
   if (t.dataset.tebac) { if (t.dataset.tebac === 'liste') tebSayfa(); else tebDetay(t.dataset.tebac); return; }
   if (t.dataset.tebsuz) { D.tSuz = t.dataset.tebsuz; tebSayfa(); return; }
+  if (t.dataset.tebgizle) { tebGizle(t); return; }
   if (t.dataset.tebislem) { tebIslem(t); return; }
   if (t.dataset.tebpdf !== undefined) { tebPdf(t); return; }
   if (t.dataset.gelac) { gelenSayfa(t.dataset.gelac); return; }
@@ -1504,7 +1505,7 @@ function tebIcerik(sekme) {
   var l = tebListe(), b = l.filter(tebBekliyor), on = b.filter(function (x) { return tebGrup(x) === 'Önemli'; });
   var ih = b.filter(function (x) { return tebGrup(x) === 'İhbarname'; });
   var od = b.filter(function (x) { return tebGrup(x) === 'Ödeme emri'; }), yp = l.filter(function (x) { return !tebBekliyor(x); });
-  var hat = (D.teb && D.teb.hatalar && D.teb.hatalar.liste) || [];
+  var hat = (D.teb && D.teb.hatalar && D.teb.hatalar.liste) || [], gzl = (D.teb && D.teb.hatalar && D.teb.hatalar.gizlenen) || [];
   var cip = function (k, ad, n) { return '<button class="cip' + (D.tSuz === k ? ' secili' : '') + '" data-tebsuz="' + k + '">' + ad + ' <b>' + n + '</b></button>'; };
   var dk = tebDikkat(), on0 = on.reduce(function (t, x) { return t + x.adet; }, 0), ih0 = ih.reduce(function (t, x) { return t + x.adet; }, 0);
   var h = (sekme ? '' : '<div class="tutamak"></div><h2>📬 e-Tebligat</h2>') +
@@ -1512,10 +1513,11 @@ function tebIcerik(sekme) {
     (dk.length ? '<div class="ac kirmizi-y">⏰ ' + dk.length + ' tebligatın son gününe 5 günden az kaldı</div>' : '') + '</div>' +
     '<div class="cipler" style="margin:6px 0 10px">' +
     cip('onemli', '⚠ Önemli', on.length) + cip('ihbar', '📄 İhbarname', ih.length) + cip('odeme', '💳 Ödeme emri/İPC', od.length) + cip('yapildi', '✔ Yapılan', yp.length) +
-    (hat.length ? cip('hata', '🔑 Şifresi hatalı', hat.length) : '') + '</div>';
+    (hat.length || gzl.length ? cip('hata', '🔑 Şifresi hatalı', hat.length) : '') + '</div>';
   if (D.tSuz === 'hata') {
     h += '<div class="ac soluk" style="margin-bottom:8px">e-Mükellef bu firmaları sorgulayamadı; bilgileri e-Mükellef\'te düzeltilmeli.</div>' +
-      '<div class="ksat-liste">' + hat.map(function (x) { return '<div class="ksat"><div class="govde" style="flex:1;min-width:0"><div class="ad">' + esc(x[0]) + '</div><div class="ac soluk">' + esc(x[1]) + '</div></div></div>'; }).join('') + '</div>';
+      '<div class="ksat-liste">' + hat.map(function (x) { return '<div class="ksat"><div class="govde" style="flex:1;min-width:0"><div class="ad">' + esc(x[0]) + '</div><div class="ac soluk">' + esc(x[1]) + '</div></div><button class="btn kucuk" data-tebgizle="1" data-ad="' + esc(x[0]) + '">🚪 Ayrıldı</button></div>'; }).join('') + '</div>' +
+      (gzl.length ? '<div class="ac soluk" style="margin:12px 0 6px">🚪 Bizden ayrılanlar (hata sayılmıyor)</div><div class="ksat-liste">' + gzl.map(function (x) { return '<div class="ksat"><div class="govde" style="flex:1;min-width:0"><div class="ad soluk">' + esc(x[0]) + '</div></div><button class="btn kucuk" data-tebgizle="0" data-ad="' + esc(x[0]) + '">↺ Geri al</button></div>'; }).join('') + '</div>' : '');
   } else {
     var g = { onemli: on, ihbar: ih, odeme: od, yapildi: yp }[D.tSuz] || on;
     if (D.tSuz !== 'yapildi') g = g.slice().sort(function (a, c) { var x = tebSon(a), y = tebSon(c); return (x ? x.kalan : 1e4) - (y ? y.kalan : 1e4); });
@@ -1549,6 +1551,7 @@ function tebDetay(a) {
       '<button class="btn kucuk" data-tebislem="not" data-a="' + esc(x.anahtar) + '">💾 Notu kaydet</button>' +
     '</div><div id="teb-hata" class="hata"></div>';
   sayfaAc(h);
+  tebPdfOnden(x);
 }
 function tebPdfDugme(x) {
   var l = x.pdf_hepsi || [];
@@ -1558,19 +1561,47 @@ function tebPdfDugme(x) {
     return '<button class="btn ana kucuk" data-tebpdf="' + i + '" data-a="' + esc(x.anahtar) + '">📄 ' + esc(ad) + (x.adet > 1 ? ' #' + p.sira : '') + '</button>';
   }).join('') + '</div><div id="teb-pdf"></div>';
 }
+// PDF: once telefon hafizasi (Cache API), yoksa panelden; ayrinti acilinca arka planda onceden alinir -> tiklayinca aninda
+var TEB_PDF = {};
+function tebPdfAl(p) {
+  if (TEB_PDF[p.id]) return TEB_PDF[p.id];
+  var anahtar = '/esum-teb-pdf/' + encodeURIComponent(p.id);
+  var depo = window.caches ? caches.open('esum-cep-pdf').catch(function () { return null; }) : Promise.resolve(null);
+  TEB_PDF[p.id] = depo.then(function (c) {
+    return (c ? c.match(anahtar) : Promise.resolve(null)).then(function (r) {
+      if (r) return r.blob().then(function (b) { return { ad: decodeURIComponent(r.headers.get('X-Ad') || '') || p.ad, blob: b }; });
+      return oturumlu('cep_tebligat_pdf_al', { anahtar: p.anahtar, id: p.id }).then(function (j) {
+        var s = atob(j.veri || ''), a = new Uint8Array(s.length);
+        for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+        var b = new Blob([a], { type: 'application/pdf' });
+        if (c) c.put(anahtar, new Response(b, { headers: { 'Content-Type': 'application/pdf', 'X-Ad': encodeURIComponent(j.ad || p.ad || '') } })).catch(function () {});
+        return { ad: j.ad || p.ad, blob: b };
+      });
+    });
+  });
+  TEB_PDF[p.id].catch(function () { delete TEB_PDF[p.id]; });
+  return TEB_PDF[p.id];
+}
+function tebPdfOnden(x) { (x.pdf_hepsi || []).slice(0, 4).forEach(function (p) { tebPdfAl(p).catch(function () {}); }); }
 function tebPdf(btn) {
   var x = tebBul(btn.dataset.a); if (!x) return;
   var p = (x.pdf_hepsi || [])[+btn.dataset.tebpdf]; if (!p) return;
-  var eski = btn.textContent; btn.disabled = true; btn.textContent = '⏳ Hazırlanıyor…';
-  oturumlu('cep_tebligat_pdf_al', { anahtar: p.anahtar, id: p.id }).then(function (j) {
-    var b = atob(j.veri || ''), a = new Uint8Array(b.length);
-    for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
-    var u = URL.createObjectURL(new Blob([a], { type: 'application/pdf' }));
+  var eski = btn.textContent; btn.disabled = true; btn.textContent = '⏳ Açılıyor…';
+  tebPdfAl(p).then(function (r) {
+    var u = URL.createObjectURL(r.blob);
     var k = $('#teb-pdf');
-    if (k) k.innerHTML = '<a class="btn kucuk" style="display:inline-block;margin-bottom:10px" target="_blank" href="' + u + '" download="' + esc(j.ad || 'tebligat.pdf') + '">👉 ' + esc(j.ad || 'PDF') + ' — aç</a>';
+    if (k) k.innerHTML = '<a class="btn kucuk" style="display:inline-block;margin-bottom:10px" target="_blank" href="' + u + '" download="' + esc(r.ad || 'tebligat.pdf') + '">👉 ' + esc(r.ad || 'PDF') + ' — aç</a>';
     btn.textContent = eski; btn.disabled = false;
     try { window.open(u, '_blank'); } catch (e) {}
   }).catch(function (e) { var h = $('#teb-hata'); if (h) h.textContent = e.message; btn.textContent = eski; btn.disabled = false; });
+}
+function tebGizle(btn) {
+  var ad = btn.dataset.ad, gizle = btn.dataset.tebgizle === '1';
+  if (gizle && !confirm(ad + '\n\nBizden ayrıldı olarak işaretlensin mi? Artık hata sayılmaz.')) return;
+  btn.disabled = true;
+  oturumlu('cep_tebligat_gizle', { ad: ad, gizle: gizle }).then(function (j) {
+    D.teb = j; yaz('cep_teb', D.teb); bildir(gizle ? '✔ Hata listesinden çıkarıldı' : '✔ Geri alındı'); tebSayfa();
+  }).catch(function (e) { bildir(e.message); btn.disabled = false; });
 }
 function tebIslem(btn) {
   var a = btn.dataset.a, islem = btn.dataset.tebislem, x = tebBul(a); if (!x) return;
