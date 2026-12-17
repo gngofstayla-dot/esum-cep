@@ -1009,6 +1009,7 @@ document.addEventListener('click', function (e) {
   if (t.dataset.tebac) { if (t.dataset.tebac === 'liste') tebSayfa(); else tebDetay(t.dataset.tebac); return; }
   if (t.dataset.tebsuz) { D.tSuz = t.dataset.tebsuz; tebSayfa(); return; }
   if (t.dataset.tebislem) { tebIslem(t); return; }
+  if (t.dataset.tebpdf !== undefined) { tebPdf(t); return; }
   if (t.dataset.gelac) { gelenSayfa(t.dataset.gelac); return; }
   if (t.dataset.kayac) { kayitSayfa(t.dataset.kayac); return; }
   if (t.dataset.gelhizli) { gelenKaydet(t, t.dataset.gelhizli); return; }
@@ -1458,6 +1459,7 @@ function tebListe() {
     var k = [tebNorm(x.mukellef), tebNorm(x.birim), x.gonderim, x.teblig, tebNorm(x.aciklama)].join('|');
     if (!g[k]) { g[k] = Object.assign({}, x, { anahtarlar: [], adet: 0, _y: 0 }); l.push(g[k]); }
     var y = g[k]; y.anahtarlar.push(x.anahtar); y.adet++;
+    y.pdf_hepsi = (y.pdf_hepsi || []).concat((x.pdfler || []).map(function (p) { return { ad: p.ad, id: p.id, anahtar: x.anahtar, sira: y.adet }; }));
     if ((x.durum || 'Bekliyor') === 'Yapıldı') { y._y++; y.yapan = x.yapan; y.yapilma = x.yapilma; }
     if (x.not && !y.not) y.not = x.not;
   });
@@ -1535,6 +1537,7 @@ function tebDetay(a) {
     '<div class="kart">' + sat('Birim', esc(x.birim)) + sat('Gönderim', esc(x.gonderim)) + sat('Tebliğ', esc(x.teblig)) +
       sat('Son gün', '<b>' + esc(tebKalan(x)) + '</b> (' + tebSure(x) + ' gün)') +
       sat('Yapan', x.yapan ? esc(x.yapan) + ' • ' + esc(x.yapilma) : '') + sat('Not', x.not ? esc(x.not) : '') + '</div>' +
+    tebPdfDugme(x) +
     '<textarea id="teb-not" rows="3" placeholder="Not (ofis ortak)" style="width:100%;box-sizing:border-box">' + esc(nt) + '</textarea>' +
     '<div class="dugmeler" style="flex-wrap:wrap;gap:8px;margin-top:8px">' +
       (tebBekliyor(x) ? '<button class="btn ana kucuk" data-tebislem="yapildi" data-a="' + esc(x.anahtar) + '">✔ Yapıldı</button>'
@@ -1542,6 +1545,28 @@ function tebDetay(a) {
       '<button class="btn kucuk" data-tebislem="not" data-a="' + esc(x.anahtar) + '">💾 Notu kaydet</button>' +
     '</div><div id="teb-hata" class="hata"></div>';
   sayfaAc(h);
+}
+function tebPdfDugme(x) {
+  var l = x.pdf_hepsi || [];
+  if (!l.length) return '';
+  return '<div class="dugmeler" style="flex-wrap:wrap;gap:8px;margin:0 0 10px">' + l.map(function (p, i) {
+    var ad = String(p.ad || '').split(' - ').pop().replace(/\.pdf$/i, '') || 'Tebligat';
+    return '<button class="btn ana kucuk" data-tebpdf="' + i + '" data-a="' + esc(x.anahtar) + '">📄 ' + esc(ad) + (x.adet > 1 ? ' #' + p.sira : '') + '</button>';
+  }).join('') + '</div><div id="teb-pdf"></div>';
+}
+function tebPdf(btn) {
+  var x = tebBul(btn.dataset.a); if (!x) return;
+  var p = (x.pdf_hepsi || [])[+btn.dataset.tebpdf]; if (!p) return;
+  var eski = btn.textContent; btn.disabled = true; btn.textContent = '⏳ Hazırlanıyor…';
+  oturumlu('cep_tebligat_pdf_al', { anahtar: p.anahtar, id: p.id }).then(function (j) {
+    var b = atob(j.veri || ''), a = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+    var u = URL.createObjectURL(new Blob([a], { type: 'application/pdf' }));
+    var k = $('#teb-pdf');
+    if (k) k.innerHTML = '<a class="btn kucuk" style="display:inline-block;margin-bottom:10px" target="_blank" href="' + u + '" download="' + esc(j.ad || 'tebligat.pdf') + '">👉 ' + esc(j.ad || 'PDF') + ' — aç</a>';
+    btn.textContent = eski; btn.disabled = false;
+    try { window.open(u, '_blank'); } catch (e) {}
+  }).catch(function (e) { var h = $('#teb-hata'); if (h) h.textContent = e.message; btn.textContent = eski; btn.disabled = false; });
 }
 function tebIslem(btn) {
   var a = btn.dataset.a, islem = btn.dataset.tebislem, x = tebBul(a); if (!x) return;
