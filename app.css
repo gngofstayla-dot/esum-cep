@@ -9,9 +9,9 @@ html, body { margin: 0; height: 100%; background: var(--zemin); color: var(--yaz
 .gizli { display: none !important; }
 .soluk { color: var(--soluk); }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
-input, select { font: inherit; color: var(--yazi); background: var(--kart2); border: 1px solid var(--cizgi);
+input, select, textarea { font: inherit; color: var(--yazi); background: var(--kart2); border: 1px solid var(--cizgi);
   border-radius: 12px; padding: 12px 14px; width: 100%; outline: none; }
-input:focus { border-color: var(--mavi); }
+input:focus, textarea:focus { border-color: var(--mavi); }
 
 /* giris */
 .giris { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; }
@@ -341,3 +341,17 @@ select { appearance: none; }
 .ks-sag b { display: block; font-size: 14px; font-weight: 700; }
 .ks-sag small { font-size: 11px; color: var(--soluk); }
 .ks-ok { color: var(--soluk); font-size: 18px; flex: none; }
+textarea { resize: vertical; outline: none; }
+/* is sohbeti */
+.sohbet { max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 4px 2px 8px; }
+.sb { max-width: 82%; padding: 7px 10px 5px; border-radius: 14px; font-size: 14px; line-height: 1.35; }
+.sb.o { align-self: flex-start; background: var(--kart2); border-bottom-left-radius: 4px; }
+.sb.ben { align-self: flex-end; background: #1e3a8a; border-bottom-right-radius: 4px; }
+.sb-kim { font-size: 11px; font-weight: 700; color: #67e8f9; margin-bottom: 2px; }
+.sb-m { white-space: pre-wrap; word-break: break-word; }
+.sb-z { font-size: 10px; color: var(--soluk); text-align: right; margin-top: 2px; }
+.sb-sis { align-self: center; font-size: 11px; color: var(--soluk); background: rgba(255,255,255,.04); padding: 3px 10px; border-radius: 999px; text-align: center; }
+.sohbet-yaz { display: flex; gap: 8px; align-items: flex-end; margin-top: 6px; }
+.sohbet-yaz textarea { flex: 1; min-height: 44px; max-height: 120px; }
+.sohbet-yaz .btn { width: 48px; height: 44px; padding: 0; flex: none; }
+
