@@ -5,11 +5,11 @@
 var API = 'https://script.google.com/macros/s/AKfycbyKBlKe9EtHGAn8C7x8X6d3yeU2SH3cbSEw92y_fLYcGcwrg_AyHUHC2hse15gOQK1H/exec';
 var AYLAR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 var AYLAR_UZUN = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-var SEKMELER = { kdv: 'KDV Kontrol', isler: 'Biriken İşler', bulten: 'Bülten ve Mevzuat', berat: 'Defter Berat', lisans: 'Lisans' };
+var SEKMELER = { kdv: 'KDV Kontrol', isler: 'Biriken İşler', bulten: 'Bülten ve Mevzuat', berat: 'Defter Berat', gelen: 'Gelen Bildirimler', lisans: 'Lisans' };
 
 var D = {
   sekme: SEKMELER[localStorage.getItem('cep_sekme')] ? localStorage.getItem('cep_sekme') : 'kdv',
-  ozet: oku('cep_ozet'), ed: oku('cep_ed'), kon: oku('cep_kon'), bel: oku('cep_bel'), bul: oku('cep_bul'), isl: oku('cep_isl'), iSuz: 'acik',
+  ozet: oku('cep_ozet'), ed: oku('cep_ed'), kon: oku('cep_kon'), bel: oku('cep_bel'), bul: oku('cep_bul'), isl: oku('cep_isl'), iSuz: 'acik', gel: oku('cep_gel'), gSuz: 'acik',
   bSuz: 'bugun', bGorulen: oku('cep_bgorulen') || {}, bKay: '',
   yil: String(new Date().getFullYear()), yukleniyor: 0,
   kSuz: 'sorunlu', kAra: '', kDonemler: oku('cep_kdonemler'), kYillar: oku('cep_kyillar'), eSuz: 'hepsi', eAra: '',
@@ -96,7 +96,8 @@ function guncelle(zorla) {
   return Promise.all([
     al('cep_kontrol', y, 'cep_kon', 'kon'), al('cep_belge', y, 'cep_bel', 'bel'),
     al('cep_ozet', y, 'cep_ozet', 'ozet'), al('cep_edefter', { yil: D.yil, yenile: !!zorla }, 'cep_ed', 'ed'),
-    al('cep_bulten', y, 'cep_bul', 'bul'), al('cep_is_liste', {}, 'cep_isl', 'isl')
+    al('cep_bulten', y, 'cep_bul', 'bul'), al('cep_is_liste', {}, 'cep_isl', 'isl'),
+    kisitli() ? Promise.resolve() : al('cep_gelen_liste', {}, 'cep_gel', 'gel')
   ]).then(function () { if (hata) bildir(hata.message || 'Güncellenemedi'); D.yukleniyor--; D.davet = null; ciz(); durumYaz(); });
 }
 function durumYaz() {
@@ -111,6 +112,8 @@ function durumYaz() {
   if (rb) { rb.textContent = b; rb.classList.toggle('gizli', !b); }
   var ni = isAcik().length + isListe().reduce(function (t, x) { return t + (x.durum === 'Tamamlandı' ? isOkunmamis(x) : 0); }, 0), ri = $('#rozet-i');
   if (ri) { ri.textContent = ni; ri.classList.toggle('gizli', !ni); }
+  var ng = kisitli() ? 0 : gelenYeni(), rg = $('#rozet-g');
+  if (rg) { rg.textContent = ng; rg.classList.toggle('gizli', !ng); }
 }
 
 // ------------------------------------------------------------------ giris / cikis
@@ -172,8 +175,8 @@ function talepKontrol(sessiz) {
 function cikis(sessiz) {
   var tok = localStorage.getItem('cep_oturum');
   if (!sessiz && tok) oturumlu('cep_cikis').catch(function () {});
-  ['cep_oturum', 'cep_rol', 'cep_ozet', 'cep_ed', 'cep_kon', 'cep_bel', 'cep_bul', 'cep_isl', 'cep_isgor'].forEach(function (k) { localStorage.removeItem(k); });
-  D.ozet = D.ed = D.kon = D.bel = D.bul = D.davet = null; D.detay = {}; girisGoster();
+  ['cep_oturum', 'cep_rol', 'cep_ozet', 'cep_ed', 'cep_kon', 'cep_bel', 'cep_bul', 'cep_isl', 'cep_isgor', 'cep_gel'].forEach(function (k) { localStorage.removeItem(k); });
+  D.ozet = D.ed = D.kon = D.bel = D.bul = D.davet = D.gel = null; D.detay = {}; girisGoster();
 }
 
 // ------------------------------------------------------------------ veri modelleri
@@ -259,14 +262,14 @@ var TUR_SIMGE = { fatura: '🧾', rapor: '📊', berat: '📒', diger: '📄' };
 // ------------------------------------------------------------------ cizim
 function ciz() {
   var kis = kisitli();
-  if (kis && D.sekme === 'lisans') D.sekme = 'kdv';
+  if (kis && (D.sekme === 'lisans' || D.sekme === 'gelen')) D.sekme = 'kdv';
   document.querySelectorAll('.sek').forEach(function (b) {
     b.classList.toggle('secili', b.dataset.s === D.sekme);
-    if (b.dataset.s === 'lisans') b.classList.toggle('gizli', kis);
+    if (b.dataset.s === 'lisans' || b.dataset.s === 'gelen') b.classList.toggle('gizli', kis);
   });
   $('#baslik').textContent = SEKMELER[D.sekme];
   var m = $('#icerik'), ust = m.scrollTop, ayni = ciz.son === D.sekme;
-  m.innerHTML = { kdv: ekranKontrol, isler: ekranIsler, bulten: ekranBulten, berat: ekranBerat, lisans: ekranLisans }[D.sekme]() +
+  m.innerHTML = { kdv: ekranKontrol, isler: ekranIsler, bulten: ekranBulten, berat: ekranBerat, gelen: ekranGelen, lisans: ekranLisans }[D.sekme]() +
     (kis && D.sekme === 'kdv' ? '<button class="btn devami" id="cikis">Bu telefondan çıkış yap</button>' : '');
   ciz.son = D.sekme; m.scrollTop = ayni ? ust : 0;
   if (D.sekme === 'bulten') bultenGoruldu();
@@ -1000,7 +1003,12 @@ function pdfKapat() {
 }
 // ------------------------------------------------------------------ olaylar
 document.addEventListener('click', function (e) {
-  var t = e.target.closest('button, [data-kontrol], [data-berat], [data-takvim], [data-git], [data-isac]'); if (!t) return;
+  var t = e.target.closest('button, [data-kontrol], [data-berat], [data-takvim], [data-git], [data-isac], [data-gelac], [data-kayac]'); if (!t) return;
+  if (t.dataset.gelac) { gelenSayfa(t.dataset.gelac); return; }
+  if (t.dataset.kayac) { kayitSayfa(t.dataset.kayac); return; }
+  if (t.dataset.gelhizli) { gelenKaydet(t, t.dataset.gelhizli); return; }
+  if (t.id === 'gel-kaydet') { gelenKaydet(t); return; }
+  if (t.id === 'gel-log') { gelenLog(t); return; }
   if (t.dataset.bisaret) { bultenIsaretle(t); return; }
   if (t.dataset.izleekle) { izleDegis('ekle'); return; }
   if (t.dataset.izlesil) { izleDegis('sil', t.dataset.izlesil); return; }
@@ -1337,3 +1345,98 @@ function bultenIsYap(k) {
     aciklama: [r[2] ? 'Kaynak: ' + r[2] + (r[1] ? ' (' + r[1] + ')' : '') : '', r[4] || '', r[5] || ''].filter(Boolean).join('\n').slice(0, 2000) });
 }
 
+
+// ------------------------------------------------------------------ GELEN BILDIRIMLER (yalniz yonetici telefonu)
+// ESUM'daki "Sorun / Öneri" bildirimleri ve "Kaydı gönder" ile gelen islem kayitlari. Durum + yanit buradan verilir;
+// yanit kullanicinin ESUM'unda "Bildirimlerim"de gorunur.
+var GEL_SIMGE = { 'Sorun': '🐞', 'Öneri': '💡', 'Şikayet': '⚠️', 'Soru': '❓' };
+var GEL_RENK = { 'Yeni': 'kirmizi', 'İnceleniyor': 'amber', 'Çözüldü': 'yesil', 'Kapatıldı': '' };
+function gelenler() { return (D.gel && D.gel.bildirimler) || []; }
+function gelenKayitlar() { return (D.gel && D.gel.kayitlar) || []; }
+function gelenYeni() { return gelenler().filter(function (b) { return b.durum === 'Yeni'; }).length; }
+function gelenKim(b) {
+  var k = [b.musteri, b.kullanici].filter(Boolean).join(' / ') || String(b.kim || '').replace(/^ \/ /, '') || b.pc || '';
+  if (b.pc && k.indexOf(b.pc) < 0) k += ' • ' + b.pc;
+  if (b.ofis && trB(b.ofis).indexOf('DAĞDELEN') < 0) k += ' (' + b.ofis + ')';
+  return k;
+}
+function gelenBul(no) { return gelenler().filter(function (b) { return b.no === no; })[0]; }
+function ekranGelen() {
+  if (!D.gel) return veriYok();
+  var l = gelenler(), k = gelenKayitlar();
+  var acik = l.filter(function (b) { return b.durum === 'Yeni' || b.durum === 'İnceleniyor'; });
+  var h = '<div class="arac">' + cipler('gSuz', [['acik', 'Açık', acik.length], ['hepsi', 'Tümü', l.length], ['kayit', '📤 Kayıtlar', k.length]]) + '</div>';
+  if (D.gSuz === 'kayit') {
+    if (!k.length) return h + '<div class="bos">Gönderilen kayıt yok. ESUM\'da "📤 Kaydı gönder" ile gelir; 30 gün saklanır.</div>';
+    return h + '<div class="ksat-liste">' + k.map(function (r) {
+      var alt = [esc(gelenKim(r))]; if (r.firma) alt.push('🏢 ' + esc(r.firma)); if (r.donem) alt.push(esc(donemAd(r.donem)));
+      return '<div class="ksat" data-kayac="' + esc(r.no) + '" style="cursor:pointer"><div class="govde" style="flex:1;min-width:0">' +
+        '<div class="ad">📤 ' + esc(r.not || 'İşlem kaydı') + '</div><div class="ac soluk">' + alt.join(' • ') + '</div>' +
+        '<div class="ac"><span class="hap">' + boyut(r.boyut) + '</span> <span class="soluk">' + esc(once(r.tarih)) + '</span></div></div><span class="soluk">›</span></div>';
+    }).join('') + '</div>';
+  }
+  var g = D.gSuz === 'acik' ? acik : l;
+  if (!g.length) return h + '<div class="bos">' + (D.gSuz === 'acik' ? '✔ Bekleyen bildirim yok.' : 'Henüz bildirim yok.') + '</div>';
+  return h + '<div class="ksat-liste">' + g.map(function (b) {
+    var alt = [esc(gelenKim(b))]; if (b.firma) alt.push('🏢 ' + esc(b.firma));
+    return '<div class="ksat ' + (b.durum === 'Yeni' ? 'kirmizi' : '') + '" data-gelac="' + esc(b.no) + '" style="cursor:pointer"><div class="govde" style="flex:1;min-width:0">' +
+      '<div class="ad">' + (GEL_SIMGE[b.tur] || '💬') + ' ' + esc(String(b.mesaj || '').slice(0, 140)) + '</div>' +
+      '<div class="ac soluk">' + alt.join(' • ') + '</div>' +
+      '<div class="ac"><span class="hap ' + (GEL_RENK[b.durum] || '') + '">' + esc(b.durum || 'Yeni') + '</span> <span class="hap">' + esc(b.tur || '') + '</span> ' +
+      '<span class="soluk">' + esc(once(b.tarih)) + '</span>' + (b.yanit ? ' <span class="hap mavi">↳ yanıtlandı</span>' : '') + '</div></div><span class="soluk">›</span></div>';
+  }).join('') + '</div>';
+}
+function gelenSayfa(no) {
+  var b = gelenBul(no); if (!b) return;
+  var sat = function (e, v) { return v ? '<div class="ac"><span class="soluk">' + e + ':</span> ' + esc(v) + '</div>' : ''; };
+  var durumlar = (D.gel && D.gel.durumlar) || ['Yeni', 'İnceleniyor', 'Çözüldü', 'Kapatıldı'];
+  sayfaAc('<div class="tutamak"></div><h2>' + (GEL_SIMGE[b.tur] || '💬') + ' ' + esc(b.tur || 'Bildirim') + '</h2>' +
+    '<div style="margin:6px 0 10px"><span class="hap ' + (GEL_RENK[b.durum] || '') + '">' + esc(b.durum || 'Yeni') + '</span> <span class="soluk">' + esc(b.tarih) + '</span></div>' +
+    '<div class="kart" style="white-space:pre-wrap">' + esc(b.mesaj) + '</div>' +
+    '<div class="kart">' + sat('Gönderen', gelenKim(b)) + sat('Firma', b.firma) + sat('Dönem', donemAd(b.donem)) + sat('ESUM sürümü', b.surum) + sat('No', b.no) +
+      (b.log ? '<button class="btn kucuk" id="gel-log" data-no="' + esc(b.no) + '" style="margin-top:8px">📜 Eklenen log</button><div id="gel-logk"></div>' : '') + '</div>' +
+    '<div class="kart"><h3>Yanıt</h3>' +
+      '<textarea id="gel-yanit" rows="3" maxlength="3000" placeholder="Kullanıcıya yanıt (ESUM\'da Bildirimlerim\'de görünür)" style="width:100%">' + esc(b.yanit || '') + '</textarea>' +
+      (b.yanit_zaman ? '<div class="ac soluk">Son yanıt: ' + esc(b.yanit_zaman) + '</div>' : '') +
+      '<label class="etk">Durum</label><select id="gel-durum">' + durumlar.map(function (d) {
+        return '<option' + ((b.durum || 'Yeni') === d ? ' selected' : '') + '>' + esc(d) + '</option>'; }).join('') + '</select>' +
+      '<button class="btn ana devami" id="gel-kaydet" data-no="' + esc(b.no) + '">Kaydet</button>' +
+      '<div class="dugmeler" style="gap:8px;margin-top:8px">' +
+        (b.durum === 'Yeni' ? '<button class="btn kucuk" data-gelhizli="İnceleniyor" data-no="' + esc(b.no) + '">⏳ İnceleniyor</button>' : '') +
+        (b.durum !== 'Çözüldü' ? '<button class="btn kucuk" data-gelhizli="Çözüldü" data-no="' + esc(b.no) + '">✔ Çözüldü</button>' : '') +
+      '</div><div id="gel-hata" class="hata"></div></div>');
+}
+function gelenKaydet(btn, hizli) {
+  var no = btn.dataset.no, durum = hizli || $('#gel-durum').value, yanitK = $('#gel-yanit');
+  var g = { no: no, durum: durum }; if (!hizli && yanitK) g.yanit = yanitK.value.trim();
+  btn.disabled = true;
+  oturumlu('cep_gelen_yanit', g).then(function () {
+    var b = gelenBul(no); if (b) { b.durum = durum; if (g.yanit != null) { if (g.yanit !== (b.yanit || '')) b.yanit_zaman = 'şimdi'; b.yanit = g.yanit; } }
+    yaz('cep_gel', D.gel); durumYaz(); ciz(); bildir('✔ Kaydedildi'); gelenSayfa(no);
+  }).catch(function (e) { btn.disabled = false; var h = $('#gel-hata'); if (h) h.textContent = e.message; else bildir(e.message); });
+}
+function logBoya(t) {   // hata / uyari satirlari renkli
+  return esc(t).split('\n').map(function (s) {
+    return /\[(HATA|ARAYUZ HATASI)\]|Traceback|Error|✖/.test(s) ? '<span class="kirmizi-y">' + s + '</span>' :
+           /\[UYARI\]|⚠/.test(s) ? '<span style="color:#fcd34d">' + s + '</span>' : s;
+  }).join('\n');
+}
+function gelenLog(btn) {
+  btn.disabled = true; btn.textContent = 'Yükleniyor…';
+  oturumlu('cep_gelen_log', { no: btn.dataset.no }).then(function (j) {
+    btn.remove(); $('#gel-logk').innerHTML = '<div class="logkutu">' + logBoya(j.log || '(boş)') + '</div>';
+  }).catch(function (e) { btn.disabled = false; btn.textContent = '📜 Eklenen log'; bildir(e.message); });
+}
+function kayitSayfa(no) {
+  var r = gelenKayitlar().filter(function (x) { return x.no === no; })[0]; if (!r) return;
+  sayfaAc('<div class="tutamak"></div><h2>📤 İşlem kaydı</h2>' +
+    '<div class="kart">' + [['Gönderen', gelenKim(r)], ['Firma', r.firma], ['Dönem', donemAd(r.donem)], ['Not', r.not], ['Tarih', r.tarih], ['Boyut', boyut(r.boyut)]]
+      .filter(function (x) { return x[1]; }).map(function (x) { return '<div class="ac"><span class="soluk">' + x[0] + ':</span> ' + esc(x[1]) + '</div>'; }).join('') + '</div>' +
+    '<div id="kay-metin" class="bos">Kayıt açılıyor…</div>');
+  oturumlu('cep_gelen_kayit', { no: no }).then(function (j) {
+    var k = $('#kay-metin'); if (!k) return;
+    k.className = ''; k.innerHTML = '<div class="ac soluk" style="margin-bottom:6px">Son kısım gösteriliyor; hatalar kırmızı. Tamamı yönetici bilgisayarında ESUM → Gelen bildirimler.</div>' +
+      '<div class="logkutu" id="kay-kutu">' + logBoya(j.metin || '') + '</div>';
+    var kk = $('#kay-kutu'); if (kk) kk.scrollTop = kk.scrollHeight;
+  }).catch(function (e) { var k = $('#kay-metin'); if (k) k.textContent = e.message; });
+}

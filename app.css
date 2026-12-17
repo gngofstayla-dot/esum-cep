@@ -355,3 +355,7 @@ textarea { resize: vertical; outline: none; }
 .sohbet-yaz textarea { flex: 1; min-height: 44px; max-height: 120px; }
 .sohbet-yaz .btn { width: 48px; height: 44px; padding: 0; flex: none; }
 
+
+/* Gelen bildirimler: log / islem kaydi */
+.logkutu { white-space: pre-wrap; word-break: break-word; font: 11px/1.45 ui-monospace, Menlo, Consolas, monospace;
+  background: var(--zemin); border: 1px solid var(--cizgi); border-radius: 10px; padding: 10px; max-height: 60vh; overflow: auto; margin-top: 8px; }
