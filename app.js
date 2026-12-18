@@ -1525,9 +1525,13 @@ function tebIcerik(sekme) {
       (gzl.length ? '<div class="ac soluk" style="margin:12px 0 6px">🚪 Bizden ayrılanlar (hata sayılmıyor)</div><div class="ksat-liste">' + gzl.map(function (x) { return '<div class="ksat"><div class="govde" style="flex:1;min-width:0"><div class="ad soluk">' + esc(x[0]) + '</div></div><button class="btn kucuk" data-tebgizle="0" data-ad="' + esc(x[0]) + '">↺ Geri al</button></div>'; }).join('') + '</div>' : '');
   } else {
     var g = { onemli: on, ihbar: ih, odeme: od, yapildi: yp }[D.tSuz] || on;
-    if (D.tSuz !== 'yapildi') g = g.slice().sort(function (a, c) { var x = tebSon(a), y = tebSon(c); return (tebYeni(c) - tebYeni(a)) || ((x ? x.kalan : 1e4) - (y ? y.kalan : 1e4)); });
+    var rms = function (x) { var m = String(x.rapor || '').match(/^(\d{2})\.(\d{2})\.(\d{4})/); return m ? +new Date(+m[3], +m[2] - 1, +m[1]) : 0; };
+    if (D.tSuz !== 'yapildi') g = g.slice().sort(function (a, c) { var x = tebSon(a), y = tebSon(c); return (rms(c) - rms(a)) || ((x ? x.kalan : 1e4) - (y ? y.kalan : 1e4)); });
+    var sonG = null;
     h += g.length ? '<div class="ksat-liste">' + g.map(function (x) {
-      return '<div class="ksat ' + tebRenk(x) + '" data-tebac="' + esc(x.anahtar) + '" style="cursor:pointer"><div class="govde" style="flex:1;min-width:0">' +
+      var ara = '';
+      if (D.tSuz !== 'yapildi' && x.rapor !== sonG) { sonG = x.rapor; ara = '<div class="ac" style="padding:8px 4px 4px;font-weight:700;color:#fb923c">📥 ' + esc(x.rapor || 'Tarihsiz') + ' raporunda geldi</div>'; }
+      return ara + '<div class="ksat ' + tebRenk(x) + '" data-tebac="' + esc(x.anahtar) + '" style="cursor:pointer"><div class="govde" style="flex:1;min-width:0">' +
         '<div class="ad">' + (tebYeni(x) ? '🆕 ' : '') + esc(x.mukellef) + '</div><div class="ac soluk">' + esc(x.aciklama) + (x.adet > 1 ? ' <b>×' + x.adet + '</b>' : '') + ' • ' + esc(x.birim) + (x.not ? ' • 📝' : '') + '</div>' +
         '<div class="ac">' + (tebRenk(x) === 'kirmizi' ? '<span class="kirmizi-y">⏰ ' : '📅 ') + esc(tebKalan(x)) + (tebRenk(x) === 'kirmizi' ? '</span>' : '') +
         ' <span class="soluk">tebliğ ' + esc(x.teblig) + '</span></div></div><span class="soluk">›</span></div>';
