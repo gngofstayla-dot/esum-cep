@@ -1482,6 +1482,11 @@ function tebSon(x) {
   var d = new Date(+m[3], +m[2] - 1, +m[1] + tebSure(x)), b = new Date(); b.setHours(0, 0, 0, 0);
   return { tarih: d, kalan: Math.round((d - b) / 864e5) };
 }
+function tebYeni(x) {   // son 3 gunun raporu (pazartesi: cmt + paz + pzt), yapilmamis
+  var m = String(x.rapor || '').match(/^(\d{2})\.(\d{2})\.(\d{4})/); if (!m || !tebBekliyor(x)) return false;
+  var b = new Date(); b.setHours(0, 0, 0, 0);
+  return (b - new Date(+m[3], +m[2] - 1, +m[1])) / 864e5 <= 2;
+}
 function tebBekliyor(x) { return (x.durum || 'Bekliyor') !== 'Yapıldı'; }
 function tebDikkat() { return tebListe().filter(function (x) { var s = tebSon(x); return tebBekliyor(x) && s && s.kalan <= 5; }); }
 function tebKalan(x) {
@@ -1520,10 +1525,10 @@ function tebIcerik(sekme) {
       (gzl.length ? '<div class="ac soluk" style="margin:12px 0 6px">🚪 Bizden ayrılanlar (hata sayılmıyor)</div><div class="ksat-liste">' + gzl.map(function (x) { return '<div class="ksat"><div class="govde" style="flex:1;min-width:0"><div class="ad soluk">' + esc(x[0]) + '</div></div><button class="btn kucuk" data-tebgizle="0" data-ad="' + esc(x[0]) + '">↺ Geri al</button></div>'; }).join('') + '</div>' : '');
   } else {
     var g = { onemli: on, ihbar: ih, odeme: od, yapildi: yp }[D.tSuz] || on;
-    if (D.tSuz !== 'yapildi') g = g.slice().sort(function (a, c) { var x = tebSon(a), y = tebSon(c); return (x ? x.kalan : 1e4) - (y ? y.kalan : 1e4); });
+    if (D.tSuz !== 'yapildi') g = g.slice().sort(function (a, c) { var x = tebSon(a), y = tebSon(c); return (tebYeni(c) - tebYeni(a)) || ((x ? x.kalan : 1e4) - (y ? y.kalan : 1e4)); });
     h += g.length ? '<div class="ksat-liste">' + g.map(function (x) {
       return '<div class="ksat ' + tebRenk(x) + '" data-tebac="' + esc(x.anahtar) + '" style="cursor:pointer"><div class="govde" style="flex:1;min-width:0">' +
-        '<div class="ad">' + esc(x.mukellef) + '</div><div class="ac soluk">' + esc(x.aciklama) + (x.adet > 1 ? ' <b>×' + x.adet + '</b>' : '') + ' • ' + esc(x.birim) + (x.not ? ' • 📝' : '') + '</div>' +
+        '<div class="ad">' + (tebYeni(x) ? '🆕 ' : '') + esc(x.mukellef) + '</div><div class="ac soluk">' + esc(x.aciklama) + (x.adet > 1 ? ' <b>×' + x.adet + '</b>' : '') + ' • ' + esc(x.birim) + (x.not ? ' • 📝' : '') + '</div>' +
         '<div class="ac">' + (tebRenk(x) === 'kirmizi' ? '<span class="kirmizi-y">⏰ ' : '📅 ') + esc(tebKalan(x)) + (tebRenk(x) === 'kirmizi' ? '</span>' : '') +
         ' <span class="soluk">tebliğ ' + esc(x.teblig) + '</span></div></div><span class="soluk">›</span></div>';
     }).join('') + '</div>' : '<div class="bos">' + (D.tSuz === 'yapildi' ? 'Yapılan yok.' : '✔ Bekleyen tebligat yok.') + '</div>';

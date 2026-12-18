@@ -1,6 +1,6 @@
 /* ESUM Cep: uygulama dosyalari telefonda saklanir -> internet olmasa da aninda acilir.
  * Yeni surum yayinlaninca SURUM degisir; telefon bir sonraki acilista kendini gunceller. */
-var SURUM = 'esum-cep-2026.12.18.2';
+var SURUM = 'esum-cep-2026.12.18.3';
 var DOSYALAR = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
